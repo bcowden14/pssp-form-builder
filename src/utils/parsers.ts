@@ -341,7 +341,7 @@ export async function parsePdfTemplate(file: File): Promise<{
   const form = pdfDoc.getForm();
   const fields = form.getFields();
 
-  // Map each field to its page index and (x, y) rectangle
+  // Map each field to its page index and exact visual (CropBox + rotation) normalized 0..1 box
   const pageRefMap = new Map<any, number>();
   pages.forEach((p, idx) => pageRefMap.set(p.ref, idx));
 
@@ -351,34 +351,68 @@ export async function parsePdfTemplate(file: File): Promise<{
     const pRef = w?.P();
     const pageIdx = pRef && pageRefMap.has(pRef) ? pageRefMap.get(pRef)! : 0;
     const page = pages[pageIdx] || pages[0];
-    const { width: pW, height: pH } = page.getSize();
-    // Convert PDF bottom-left rect to normalized 0..1 top-left box
+    const crop = page.getCropBox() || page.getMediaBox();
+    const rot = ((page.getRotation().angle % 360) + 360) % 360;
+
+    // Position relative to CropBox origin
+    const rx = rect.x - crop.x;
+    const ry = rect.y - crop.y;
+    const rw = rect.width;
+    const rh = rect.height;
+
+    let nx = 0;
+    let ny = 0;
+    let nw = 0;
+    let nh = 0;
+
+    if (rot === 90) {
+      nx = ry / crop.height;
+      ny = rx / crop.width;
+      nw = rh / crop.height;
+      nh = rw / crop.width;
+    } else if (rot === 180) {
+      nx = (crop.width - rx - rw) / crop.width;
+      ny = ry / crop.height;
+      nw = rw / crop.width;
+      nh = rh / crop.height;
+    } else if (rot === 270) {
+      nx = (crop.height - ry - rh) / crop.height;
+      ny = (crop.width - rx - rw) / crop.width;
+      nw = rh / crop.height;
+      nh = rw / crop.width;
+    } else {
+      nx = rx / crop.width;
+      ny = (crop.height - ry - rh) / crop.height;
+      nw = rw / crop.width;
+      nh = rh / crop.height;
+    }
+
     const normBox = {
       pageIndex: pageIdx,
-      x: Math.max(0, Math.min(0.98, rect.x / pW)),
-      y: Math.max(0, Math.min(0.98, (pH - rect.y - rect.height) / pH)),
-      width: Math.max(0.015, Math.min(1, rect.width / pW)),
-      height: Math.max(0.015, Math.min(1, rect.height / pH)),
+      x: Math.max(0, Math.min(0.99, nx)),
+      y: Math.max(0, Math.min(0.99, ny)),
+      width: Math.max(0.01, Math.min(1, nw)),
+      height: Math.max(0.01, Math.min(1, nh)),
       sourcePdfFieldName: field.getName(),
     };
-    return { field, origIdx, pageIdx, x: rect.x, y: rect.y, normBox };
+    return { field, origIdx, pageIdx, x: normBox.x, y: normBox.y, normBox };
   });
 
-  // Sort top-to-bottom (page asc, y desc), then left-to-right (x asc)
+  // Sort top-to-bottom (page asc, visual y asc), then left-to-right (visual x asc)
   positioned.sort((a, b) => {
     if (a.pageIdx !== b.pageIdx) return a.pageIdx - b.pageIdx;
-    if (Math.abs(a.y - b.y) > 14) return b.y - a.y;
+    if (Math.abs(a.y - b.y) > 0.018) return a.y - b.y;
     return a.x - b.x;
   });
 
-  // Group into rows where fields share a horizontal band (within 14pt vertically on same page)
+  // Group into rows where fields share a horizontal band (within 1.8% of page height)
   const rows: typeof positioned[] = [];
   for (const item of positioned) {
     const lastRow = rows[rows.length - 1];
     if (
       lastRow &&
       lastRow[0].pageIdx === item.pageIdx &&
-      Math.abs(lastRow[0].y - item.y) <= 14
+      Math.abs(lastRow[0].y - item.y) <= 0.018
     ) {
       lastRow.push(item);
     } else {
@@ -573,11 +607,35 @@ export async function applyPdfLayoutAndTags(
       if (!w || w.row_num < 0 || w.widget === 'header') continue;
       const cleanTag = w.cftw_tag.replace(/[\[\]{}]/g, '');
       const page = pages[box.pageIndex] || pages[0];
-      const { width: pW, height: pH } = page.getSize();
-      const pdfX = box.x * pW;
-      const pdfW = box.width * pW;
-      const pdfH = box.height * pH;
-      const pdfY = pH - (box.y * pH) - pdfH;
+      const crop = page.getCropBox() || page.getMediaBox();
+      const rot = ((page.getRotation().angle % 360) + 360) % 360;
+
+      let pdfX = 0;
+      let pdfY = 0;
+      let pdfW = 0;
+      let pdfH = 0;
+
+      if (rot === 90) {
+        pdfW = box.height * crop.width;
+        pdfH = box.width * crop.height;
+        pdfX = crop.x + box.y * crop.width;
+        pdfY = crop.y + box.x * crop.height;
+      } else if (rot === 180) {
+        pdfW = box.width * crop.width;
+        pdfH = box.height * crop.height;
+        pdfX = crop.x + (1 - box.x - box.width) * crop.width;
+        pdfY = crop.y + box.y * crop.height;
+      } else if (rot === 270) {
+        pdfW = box.height * crop.width;
+        pdfH = box.width * crop.height;
+        pdfX = crop.x + (1 - box.y - box.height) * crop.width;
+        pdfY = crop.y + (1 - box.x - box.width) * crop.height;
+      } else {
+        pdfW = box.width * crop.width;
+        pdfH = box.height * crop.height;
+        pdfX = crop.x + box.x * crop.width;
+        pdfY = crop.y + crop.height - box.y * crop.height - pdfH;
+      }
 
       const existing = box.sourcePdfFieldName ? fieldByName.get(box.sourcePdfFieldName) : undefined;
       if (existing) {

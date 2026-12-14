@@ -48,6 +48,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
   const [pageCount, setPageCount] = useState(1);
   const [currentPage, setCurrentPage] = useState(0);
   const [zoom, setZoom] = useState(1);
+  const [canvasSize, setCanvasSize] = useState<{ w: number; h: number } | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
 
@@ -82,8 +83,15 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
+        // Render at HiDPI for crispness while locking CSS display size to exact viewport pixels
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(viewport.width * dpr);
+        canvas.height = Math.round(viewport.height * dpr);
+        canvas.style.width = `${viewport.width}px`;
+        canvas.style.height = `${viewport.height}px`;
+        setCanvasSize({ w: viewport.width, h: viewport.height });
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         await page.render({ canvasContext: ctx, viewport, canvas }).promise;
       } catch (err: any) {
         if (!cancelled) {
@@ -96,6 +104,31 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
       cancelled = true;
     };
   }, [isPdf, record.templateBase64, currentPage, zoom]);
+
+  // Arrow-key fine nudging for selected field overlay (Shift = 5x step)
+  useEffect(() => {
+    if (!selectedWidgetId) return;
+    function onKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const idx = boxes.findIndex((b) => b.widgetId === selectedWidgetId);
+      if (idx === -1) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 0.01 : 0.002;
+      const updated = boxes.map((b) => {
+        if (b.widgetId !== selectedWidgetId) return b;
+        if (e.key === 'ArrowLeft') return { ...b, x: Math.max(0, b.x - step) };
+        if (e.key === 'ArrowRight') return { ...b, x: Math.min(1 - b.width, b.x + step) };
+        if (e.key === 'ArrowUp') return { ...b, y: Math.max(0, b.y - step) };
+        if (e.key === 'ArrowDown') return { ...b, y: Math.min(1 - b.height, b.y + step) };
+        return b;
+      });
+      onUpdateBoxes(updated);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedWidgetId, boxes, onUpdateBoxes]);
 
   // Pointer drag / resize handling
   useEffect(() => {
@@ -268,7 +301,10 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
           <div
             ref={overlayRef}
             className="relative inline-block shadow-md bg-white select-none"
-            style={{ lineHeight: 0 }}
+            style={{
+              lineHeight: 0,
+              ...(isPdf && canvasSize ? { width: `${canvasSize.w}px`, height: `${canvasSize.h}px` } : {}),
+            }}
           >
             {isPdf ? (
               <canvas ref={canvasRef} className="block max-w-none" />

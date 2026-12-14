@@ -26,9 +26,14 @@ export async function extractFieldsWithGeminiAI(
   _forPdf = false
 ): Promise<{ formName: string; fields: ExtractedFieldSuggestion[] }> {
   const prompt = `You are an expert in CentralSquare Public Safety Suite Pro (PSSP) Custom Forms.
-Analyze the attached physical/scanned form document or image and extract EVERY fillable field, checkbox, dropdown, date/time, signature, and section header in reading order.
+Analyze the attached physical/scanned form document or image and locate EVERY fillable blank line, input box, checkbox, dropdown, date/time, and signature area in reading order (top to bottom, left to right).
 
-For each field, choose the most accurate PSSP widget type from:
+IMPORTANT: For each field, return its exact fillable area bounding box as "box_2d": [ymin, xmin, ymax, xmax] where coordinates are integers from 0 to 1000 relative to the page dimensions (0=top/left edge, 1000=bottom/right edge).
+- Box the BLANK INPUT AREA or CHECKBOX SQUARE where the user writes/checks, NOT the printed label text next to it.
+- Include "page": 0 (0-indexed page number).
+- Use clean Title Case for every "label" (e.g. "Inspection Date", "Vehicle Identification Number (VIN)").
+
+Choose the most accurate PSSP widget type from:
 - zlineedit (short text)
 - ztextedit (multi-line text / narrative / comments)
 - zdateedit (date)
@@ -39,25 +44,27 @@ For each field, choose the most accurate PSSP widget type from:
 - yesnochk (single checkbox)
 - yesnocbo (Yes/No dropdown)
 - yesnocbolineedit (Yes/No with explanation)
-- cbocustom (custom dropdown or multiple-choice group; include dropdownOptions array)
+- cbocustom (custom dropdown; include dropdownOptions array)
+- cbostandard (standard code list like race, sex, state)
 - cbopersonnel (officer / supervisor / personnel)
 - znamewidgetpersonbusiness (person or business name)
+- zvehiclewidget (vehicle record)
 - zaddresswidget (street address)
 - zlabel (system auto-pull data item like Case #, CFS #, Incident #)
 - signaturewidget (signature line)
-- header (section heading)
 
 Return ONLY valid JSON with this exact shape:
 {
   "formName": "Detected Form Title",
   "fields": [
     {
-      "label": "Field Label",
-      "cftw_tag": "snake_case_tag_no_brackets",
-      "widget": "zlineedit",
+      "label": "Inspection Date",
+      "widget": "zdateedit",
       "required": false,
       "label_position": "above",
-      "dropdownOptions": ["Option 1", "Option 2"]
+      "page": 0,
+      "box_2d": [180, 50, 210, 250],
+      "dropdownOptions": []
     }
   ]
 }`;
@@ -96,16 +103,87 @@ Return ONLY valid JSON with this exact shape:
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
   const parsed = JSON.parse(rawText);
 
-  const fields: ExtractedFieldSuggestion[] = (parsed.fields || []).map((f: any, idx: number) => {
-    const tag = String(idx + 1);
+  const rawItems = (parsed.fields || []).map((f: any, idx: number) => {
+    const pageIndex = typeof f.page === 'number' && f.page >= 0 ? Math.floor(f.page) : 0;
+    let box: ExtractedFieldSuggestion['box'];
+    if (Array.isArray(f.box_2d) && f.box_2d.length === 4) {
+      const [ymin, xmin, ymax, xmax] = f.box_2d.map(Number);
+      if (
+        Number.isFinite(ymin) &&
+        Number.isFinite(xmin) &&
+        Number.isFinite(ymax) &&
+        Number.isFinite(xmax) &&
+        xmax > xmin &&
+        ymax > ymin
+      ) {
+        box = {
+          pageIndex,
+          x: Math.max(0, Math.min(0.99, xmin / 1000)),
+          y: Math.max(0, Math.min(0.99, ymin / 1000)),
+          width: Math.max(0.012, Math.min(1, (xmax - xmin) / 1000)),
+          height: Math.max(0.012, Math.min(1, (ymax - ymin) / 1000)),
+        };
+      }
+    }
     return {
-      label: String(f.label || `Field ${idx + 1}`),
-      cftw_tag: tag,
-      widget: String(f.widget || inferWidgetFromLabel(String(f.label || ''))),
-      required: Boolean(f.required),
-      label_position: f.label_position === 'beside' ? 'beside' : 'above',
-      dropdownOptions: Array.isArray(f.dropdownOptions) ? f.dropdownOptions.map(String) : undefined,
+      raw: f,
+      origIdx: idx,
+      pageIndex,
+      box,
     };
+  });
+
+  // Sort by page, then visual y, then visual x
+  rawItems.sort((a: any, b: any) => {
+    if (a.pageIndex !== b.pageIndex) return a.pageIndex - b.pageIndex;
+    const ay = a.box ? a.box.y : a.origIdx * 0.04;
+    const by = b.box ? b.box.y : b.origIdx * 0.04;
+    if (Math.abs(ay - by) > 0.018) return ay - by;
+    const ax = a.box ? a.box.x : 0;
+    const bx = b.box ? b.box.x : 0;
+    return ax - bx;
+  });
+
+  // Group into multi-column rows matching the physical form
+  const rows: any[][] = [];
+  for (const item of rawItems) {
+    const lastRow = rows[rows.length - 1];
+    const itemY = item.box ? item.box.y : -1;
+    const lastY = lastRow?.[0]?.box ? lastRow[0].box.y : -2;
+    if (
+      lastRow &&
+      item.box &&
+      lastRow[0].pageIndex === item.pageIndex &&
+      Math.abs(lastY - itemY) <= 0.018
+    ) {
+      lastRow.push(item);
+    } else {
+      rows.push([item]);
+    }
+  }
+
+  const fields: ExtractedFieldSuggestion[] = [];
+  let seq = 1;
+  rows.forEach((rowItems, rowIdx) => {
+    rowItems.sort((a, b) => (a.box?.x ?? 0) - (b.box?.x ?? 0));
+    rowItems.forEach((item, colIdx) => {
+      const f = item.raw;
+      const widget = String(f.widget || inferWidgetFromLabel(String(f.label || '')));
+      fields.push({
+        label: String(f.label || `Field ${seq}`),
+        cftw_tag: String(seq++),
+        widget,
+        required: Boolean(f.required),
+        label_position: widget === 'yesnochk' ? 'beside' : f.label_position === 'beside' ? 'beside' : 'above',
+        row_num: rowIdx,
+        col_num: colIdx,
+        box: item.box,
+        dropdownOptions:
+          Array.isArray(f.dropdownOptions) && f.dropdownOptions.length > 0
+            ? f.dropdownOptions.map(String)
+            : undefined,
+      });
+    });
   });
 
   return {

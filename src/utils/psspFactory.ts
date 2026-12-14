@@ -78,7 +78,14 @@ export function createDefaultWidget(
     fill_holes: null,
     is_user_visible: null,
     retain_value: false,
-    default_value: partial.default_value ?? null,
+    default_value:
+      partial.default_value !== undefined
+        ? partial.default_value
+        : widgetType === 'yesnochk' || widgetType === 'yesnochk_altdisplay'
+          ? 'false'
+          : widgetType === 'zlineedit' || widgetType === 'ztextedit'
+            ? ''
+            : null,
     system_managed: false,
     system_managed_description: '',
     display_on_screen: false,

@@ -504,70 +504,108 @@ export const FormEditor: React.FC<FormEditorProps> = ({
               No fields yet. Click <strong>Add Field</strong> or <strong>Add Data Item</strong> to start building your form.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
-              {widgets.map((w, idx) => {
-                const isSelected = w.custom_form_type_widgetsid === selectedId;
-                const wDef = PSSP_WIDGETS.find((x) => x.widget === w.widget);
-                return (
-                  <div
-                    key={w.custom_form_type_widgetsid}
-                    onClick={() => setSelectedId(w.custom_form_type_widgetsid)}
-                    className={`px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition ${
-                      isSelected ? 'bg-blue-50/70 border-l-4 border-l-blue-600' : 'hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm text-slate-900 truncate">
-                          {w.label || '(Untitled)'}
+            <div className="p-3 space-y-2.5 max-h-[640px] overflow-y-auto bg-slate-50/40">
+              {(() => {
+                const rowMap = new Map<number, { w: CustomFormTypeWidget; idx: number }[]>();
+                widgets.forEach((w, idx) => {
+                  if (w.row_num < 0) return;
+                  const list = rowMap.get(w.row_num) || [];
+                  list.push({ w, idx });
+                  rowMap.set(w.row_num, list);
+                });
+                const sortedRows = Array.from(rowMap.entries()).sort((a, b) => a[0] - b[0]);
+                return sortedRows.map(([rowNum, items]) => {
+                  items.sort((a, b) => a.w.col_num - b.w.col_num);
+                  return (
+                    <div
+                      key={rowNum}
+                      className="bg-white rounded-lg border border-slate-200 p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
+                        <span className="font-semibold uppercase tracking-wide">
+                          Row {rowNum + 1} ({items.length} {items.length === 1 ? 'field' : 'fields'})
                         </span>
-                        {w.required && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
-                            Required
-                          </span>
-                        )}
+                        <button
+                          onClick={() =>
+                            handleAddWidget('zlineedit', `Field ${widgets.length + 1}`, {
+                              row_num: rowNum,
+                              col_num: items.length,
+                            })
+                          }
+                          className="text-blue-600 hover:underline font-medium"
+                        >
+                          + Add to Row {rowNum + 1}
+                        </button>
                       </div>
-                      <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                          {wDef?.label || w.widget}
-                        </span>
-                        <code className="text-[11px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
-                          {isPdf ? w.cftw_tag : `{${w.cftw_tag}}`}
-                        </code>
-                        <span className="text-slate-400">
-                          R{w.row_num} C{w.col_num}
-                        </span>
+                      <div
+                        className="grid gap-2"
+                        style={{
+                          gridTemplateColumns: `repeat(${Math.min(items.length, 4)}, minmax(0, 1fr))`,
+                        }}
+                      >
+                        {items.map(({ w, idx }) => {
+                          const isSelected = w.custom_form_type_widgetsid === selectedId;
+                          const wDef = PSSP_WIDGETS.find((x) => x.widget === w.widget);
+                          return (
+                            <div
+                              key={w.custom_form_type_widgetsid}
+                              onClick={() => setSelectedId(w.custom_form_type_widgetsid)}
+                              className={`p-2.5 rounded-lg border cursor-pointer transition flex flex-col justify-between gap-1.5 ${
+                                isSelected
+                                  ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500'
+                                  : 'bg-slate-50/50 border-slate-200 hover:border-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <span className="font-medium text-xs text-slate-900 leading-snug line-clamp-2">
+                                  {w.label || '(Untitled)'}
+                                  {w.required && <span className="text-rose-600 ml-0.5">*</span>}
+                                </span>
+                                <div
+                                  className="flex items-center shrink-0"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    onClick={() => handleMove(idx, -1)}
+                                    disabled={idx === 0}
+                                    className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-25"
+                                    title="Move Up"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleMove(idx, 1)}
+                                    disabled={idx === widgets.length - 1}
+                                    className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-25"
+                                    title="Move Down"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteWidget(w.custom_form_type_widgetsid)}
+                                    className="p-0.5 text-slate-400 hover:text-red-600"
+                                    title="Remove Field"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">
+                                <code className="text-blue-700 bg-blue-50 px-1 py-0.5 rounded font-semibold">
+                                  {isPdf ? w.cftw_tag : `{${w.cftw_tag}}`}
+                                </code>
+                                <span className="px-1 py-0.5 rounded bg-slate-100 text-slate-600 truncate max-w-[110px]">
+                                  {wDef?.label || w.widget}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => handleMove(idx, -1)}
-                        disabled={idx === 0}
-                        className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
-                        title="Move Up"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleMove(idx, 1)}
-                        disabled={idx === widgets.length - 1}
-                        className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
-                        title="Move Down"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteWidget(w.custom_form_type_widgetsid)}
-                        className="p-1 text-slate-400 hover:text-red-600"
-                        title="Remove Field"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                });
+              })()}
             </div>
           )}
         </div>

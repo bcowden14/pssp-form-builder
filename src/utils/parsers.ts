@@ -229,8 +229,61 @@ export async function injectDocxTags(
   return { updatedBase64: arrayBufferToBase64(outBuf), injectedCount };
 }
 
+const ABBREV_MAP: Record<string, string> = {
+  insp: 'Inspection',
+  no: 'Number',
+  num: 'Number',
+  vin: 'VIN',
+  dob: 'DOB',
+  ssn: 'SSN',
+  oln: 'OLN',
+  dl: 'Driver License',
+  id: 'ID',
+  cfs: 'CFS',
+  loc: 'Location',
+  addr: 'Address',
+  doc: 'Document',
+  fed: 'Federal',
+  dept: 'Department',
+  qty: 'Quantity',
+  desc: 'Description',
+  tel: 'Telephone',
+  ph: 'Phone',
+  st: 'State',
+  zip: 'ZIP',
+  mso: 'MSO',
+  mco: 'MCO',
+};
+
+const LOWER_WORDS = new Set(['of', 'to', 'and', 'or', 'the', 'in', 'on', 'at', 'for', 'by', 'a', 'an']);
+
+/**
+ * Convert raw PDF/DOCX field names (e.g. "insp_date", "case_no", "vin_loc_0")
+ * into clean, professional Title Case labels.
+ */
+export function formatFieldLabel(raw: string): string {
+  const spaced = raw
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!spaced) return 'Untitled Field';
+
+  return spaced
+    .split(' ')
+    .map((word, idx) => {
+      const lower = word.toLowerCase();
+      if (ABBREV_MAP[lower]) return ABBREV_MAP[lower];
+      if (idx > 0 && LOWER_WORDS.has(lower)) return lower;
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(' ');
+}
+
 /**
  * Parse a PDF file to detect whether it is a fillable AcroForm PDF or a flat/scanned PDF.
+ * Automatically groups AcroForm fields into multi-column rows (row_num / col_num)
+ * matching the physical layout of the PDF page, with sequential numeric tags (1, 2, 3...).
  */
 export async function parsePdfTemplate(file: File): Promise<{
   base64: string;
@@ -241,47 +294,85 @@ export async function parsePdfTemplate(file: File): Promise<{
   const buf = await file.arrayBuffer();
   const base64 = arrayBufferToBase64(buf);
   const pdfDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
-  const pageCount = pdfDoc.getPageCount();
+  const pages = pdfDoc.getPages();
+  const pageCount = pages.length;
   const form = pdfDoc.getForm();
   const fields = form.getFields();
 
-  const suggestedFields: ExtractedFieldSuggestion[] = [];
+  // Map each field to its page index and (x, y) rectangle
+  const pageRefMap = new Map<any, number>();
+  pages.forEach((p, idx) => pageRefMap.set(p.ref, idx));
 
-  for (let i = 0; i < fields.length; i++) {
-    const field = fields[i];
-    const rawName = field.getName();
-    const tag = String(i + 1);
+  const positioned = fields.map((field, origIdx) => {
+    const w = field.acroField.getWidgets()[0];
+    const rect = w ? w.getRectangle() : { x: 0, y: 10000 - origIdx * 20, width: 100, height: 14 };
+    const pRef = w?.P();
+    const pageIdx = pRef && pageRefMap.has(pRef) ? pageRefMap.get(pRef)! : 0;
+    return { field, origIdx, pageIdx, x: rect.x, y: rect.y };
+  });
 
-    const label = rawName
-      .replace(/[_-]+/g, ' ')
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .trim();
+  // Sort top-to-bottom (page asc, y desc), then left-to-right (x asc)
+  positioned.sort((a, b) => {
+    if (a.pageIdx !== b.pageIdx) return a.pageIdx - b.pageIdx;
+    if (Math.abs(a.y - b.y) > 14) return b.y - a.y;
+    return a.x - b.x;
+  });
 
-    let widget = inferWidgetFromLabel(label);
-    let dropdownOptions: string[] | undefined;
-
-    if (field instanceof PDFCheckBox) {
-      widget = 'yesnochk';
-    } else if (field instanceof PDFDropdown) {
-      widget = 'cbocustom';
-      dropdownOptions = field.getOptions();
-    } else if (field instanceof PDFRadioGroup) {
-      widget = 'cbocustom';
-      dropdownOptions = field.getOptions();
-    } else if (field instanceof PDFTextField) {
-      if (field.isMultiline()) widget = 'ztextedit';
+  // Group into rows where fields share a horizontal band (within 14pt vertically on same page)
+  const rows: typeof positioned[] = [];
+  for (const item of positioned) {
+    const lastRow = rows[rows.length - 1];
+    if (
+      lastRow &&
+      lastRow[0].pageIdx === item.pageIdx &&
+      Math.abs(lastRow[0].y - item.y) <= 14
+    ) {
+      lastRow.push(item);
+    } else {
+      rows.push([item]);
     }
-
-    suggestedFields.push({
-      label: label || rawName,
-      cftw_tag: tag,
-      widget,
-      required: false,
-      label_position: 'above',
-      dropdownOptions,
-      sourcePdfFieldName: rawName,
-    });
   }
+
+  // Sort each row left-to-right and build ExtractedFieldSuggestion list
+  const suggestedFields: ExtractedFieldSuggestion[] = [];
+  let seqTag = 1;
+
+  rows.forEach((rowItems, rowIdx) => {
+    rowItems.sort((a, b) => a.x - b.x);
+    rowItems.forEach((item, colIdx) => {
+      const { field } = item;
+      const rawName = field.getName();
+      const label = formatFieldLabel(rawName);
+      const tag = String(seqTag++);
+
+      let widget = inferWidgetFromLabel(label);
+      let dropdownOptions: string[] | undefined;
+
+      if (field instanceof PDFCheckBox) {
+        widget = 'yesnochk';
+      } else if (field instanceof PDFDropdown) {
+        widget = 'cbocustom';
+        dropdownOptions = field.getOptions();
+      } else if (field instanceof PDFRadioGroup) {
+        widget = 'cbocustom';
+        dropdownOptions = field.getOptions();
+      } else if (field instanceof PDFTextField) {
+        if (field.isMultiline()) widget = 'ztextedit';
+      }
+
+      suggestedFields.push({
+        label,
+        cftw_tag: tag,
+        widget,
+        required: false,
+        label_position: widget === 'yesnochk' ? 'beside' : 'above',
+        row_num: rowIdx,
+        col_num: colIdx,
+        dropdownOptions,
+        sourcePdfFieldName: rawName,
+      });
+    });
+  });
 
   return {
     base64,

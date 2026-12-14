@@ -65,8 +65,8 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
         widget: s.widget,
         required: s.required,
         label_position: s.label_position,
-        row_num: idx,
-        col_num: 0,
+        row_num: s.row_num !== undefined ? s.row_num : idx,
+        col_num: s.col_num !== undefined ? s.col_num : 0,
         cbo_name: s.cbo_name ?? (s.widget === 'cbocustom' ? s.label : null),
         additional_widget_info: s.additional_widget_info,
         printing_behaviors:

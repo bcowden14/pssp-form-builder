@@ -96,6 +96,8 @@ export interface ExtractedFieldSuggestion {
   widget: string;
   required: boolean;
   label_position: LabelPosition;
+  row_num?: number;
+  col_num?: number;
   additional_widget_info?: string | null;
   cbo_name?: string | null;
   dropdownOptions?: string[];

@@ -27,6 +27,8 @@ import type {
 } from '../types/pssp';
 import {
   COMMON_DATA_ITEMS,
+  formatTemplateTag,
+  getSubtagsForWidget,
   PSSP_MODULES,
   PSSP_WIDGETS,
   sanitizeTag,
@@ -55,6 +57,8 @@ export const FormEditor: React.FC<FormEditorProps> = ({
   const [copiedTag, setCopiedTag] = useState<string | null>(null);
   const [newMapKey, setNewMapKey] = useState('');
   const [newMapVal, setNewMapVal] = useState('');
+  const [newBindingField, setNewBindingField] = useState('');
+  const [newBindingSubtag, setNewBindingSubtag] = useState('');
 
   const { dataJson } = record;
   const widgets = dataJson.custom_form_type_widgets;
@@ -166,7 +170,8 @@ export const FormEditor: React.FC<FormEditorProps> = ({
         record.dataJson,
         record.templateFileName,
         record.templateBase64,
-        true
+        true,
+        record.templateSubtagBindings
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -846,6 +851,108 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                         )}
                       </div>
                     )}
+
+                    {/* Parent -> Child Sub-Tag Bindings (e.g. {1.dob}, {1.age} / 1.dob, 1.age) */}
+                    {getSubtagsForWidget(selectedWidget.widget).length > 0 && (
+                      <div className="pt-3 border-t border-slate-200 space-y-2">
+                        <div className="font-semibold text-slate-800">
+                          Parent → Child Sub-Tags ({formatTemplateTag(selectedWidget.cftw_tag, isPdf, 'subtag')})
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Bind template fields or labels to child attributes of this parent field so officers only enter the record once.
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {getSubtagsForWidget(selectedWidget.widget).slice(0, 8).map((st) => {
+                            const formatted = formatTemplateTag(selectedWidget.cftw_tag, isPdf, st.subtag);
+                            return (
+                              <button
+                                key={st.subtag}
+                                type="button"
+                                onClick={() => copyFormattedTag(`${selectedWidget.cftw_tag}.${st.subtag}`)}
+                                title={`Copy ${formatted} (${st.label})`}
+                                className="px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-mono text-[10px] border border-blue-200"
+                              >
+                                {formatted}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex gap-1.5 pt-1">
+                          <input
+                            type="text"
+                            value={newBindingField}
+                            onChange={(e) => setNewBindingField(e.target.value)}
+                            placeholder={isPdf ? 'PDF field name (e.g. owner_dob)' : 'Word label (e.g. Date of Birth)'}
+                            className="flex-1 px-2 py-1.5 border border-slate-300 rounded-lg text-xs"
+                          />
+                          <select
+                            value={newBindingSubtag}
+                            onChange={(e) => setNewBindingSubtag(e.target.value)}
+                            className="px-2 py-1.5 border border-slate-300 rounded-lg bg-white text-xs"
+                          >
+                            <option value="">Sub-tag...</option>
+                            {getSubtagsForWidget(selectedWidget.widget).map((st) => (
+                              <option key={st.subtag} value={st.subtag}>
+                                .{st.subtag} ({st.label})
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!newBindingField.trim() || !newBindingSubtag) return;
+                              const fullTag = `${selectedWidget.cftw_tag}.${newBindingSubtag}`;
+                              onChange({
+                                ...record,
+                                templateSubtagBindings: {
+                                  ...(record.templateSubtagBindings || {}),
+                                  [newBindingField.trim()]: fullTag,
+                                },
+                                updatedAt: new Date().toISOString(),
+                              });
+                              setNewBindingField('');
+                              setNewBindingSubtag('');
+                            }}
+                            className="px-2.5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-500 text-xs font-medium"
+                          >
+                            Bind
+                          </button>
+                        </div>
+                        {record.templateSubtagBindings &&
+                          Object.entries(record.templateSubtagBindings).filter(([, v]) =>
+                            v.startsWith(`${selectedWidget.cftw_tag}.`)
+                          ).length > 0 && (
+                            <div className="space-y-1 pt-1">
+                              {Object.entries(record.templateSubtagBindings)
+                                .filter(([, v]) => v.startsWith(`${selectedWidget.cftw_tag}.`))
+                                .map(([srcKey, fullTag]) => (
+                                  <div
+                                    key={srcKey}
+                                    className="flex items-center justify-between bg-blue-50/50 px-2.5 py-1.5 rounded border border-blue-200"
+                                  >
+                                    <span className="truncate">
+                                      <strong>{srcKey}</strong> →{' '}
+                                      <code className="text-blue-700">
+                                        {isPdf ? fullTag : `{${fullTag}}`}
+                                      </code>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const next = { ...(record.templateSubtagBindings || {}) };
+                                        delete next[srcKey];
+                                        onChange({ ...record, templateSubtagBindings: next });
+                                      }}
+                                      className="text-slate-400 hover:text-red-600 ml-2"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ))}
+                            </div>
+                          )}
+                      </div>
+                    )}
                   </div>
                 )}
               </>
@@ -854,26 +961,58 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             {rightTab === 'tags' && (
               <div className="space-y-2 text-xs">
                 <p className="text-slate-500 mb-3">
-                  Click any tag to copy it in the correct format for your{' '}
-                  <strong>{isPdf ? 'PDF (no brackets)' : 'Word ({tag})'}</strong> template.
+                  Click any tag or child sub-tag to copy it in the exact format for your{' '}
+                  <strong>{isPdf ? 'PDF (no brackets)' : 'Word / Excel ({tag})'}</strong> template.
                 </p>
-                {widgets.map((w) => (
-                  <div
-                    key={w.custom_form_type_widgetsid}
-                    onClick={() => copyFormattedTag(w.cftw_tag)}
-                    className="flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 hover:bg-blue-50 cursor-pointer"
-                  >
-                    <span className="text-slate-700 truncate">{w.label}</span>
-                    <span className="inline-flex items-center gap-1.5 font-mono text-blue-700">
-                      {isPdf ? w.cftw_tag : `{${w.cftw_tag}}`}
-                      {copiedTag === w.cftw_tag ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5 text-slate-400" />
-                      )}
-                    </span>
-                  </div>
-                ))}
+                {widgets
+                  .filter((w) => w.row_num >= 0 && w.widget !== 'header')
+                  .map((w) => {
+                    const subtags = getSubtagsForWidget(w.widget);
+                    return (
+                      <div
+                        key={w.custom_form_type_widgetsid}
+                        className="rounded-lg border border-slate-200 overflow-hidden"
+                      >
+                        <div
+                          onClick={() => copyFormattedTag(w.cftw_tag)}
+                          className="flex items-center justify-between px-3 py-2 hover:bg-blue-50 cursor-pointer"
+                        >
+                          <span className="text-slate-800 font-medium truncate">{w.label}</span>
+                          <span className="inline-flex items-center gap-1.5 font-mono text-blue-700 shrink-0">
+                            {isPdf ? w.cftw_tag : `{${w.cftw_tag}}`}
+                            {copiedTag === w.cftw_tag ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-slate-400" />
+                            )}
+                          </span>
+                        </div>
+                        {subtags.length > 0 && (
+                          <div className="bg-slate-50 px-3 py-2 border-t border-slate-100 flex flex-wrap gap-1.5">
+                            {subtags.map((st) => {
+                              const full = `${w.cftw_tag}.${st.subtag}`;
+                              const display = isPdf ? full : `{${full}}`;
+                              return (
+                                <button
+                                  key={st.subtag}
+                                  type="button"
+                                  onClick={() => copyFormattedTag(full)}
+                                  title={`${st.label} — click to copy ${display}`}
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] border transition ${
+                                    copiedTag === full
+                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                      : 'bg-white border-slate-200 text-slate-700 hover:border-blue-400 hover:text-blue-700'
+                                  }`}
+                                >
+                                  {display}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             )}
 

@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { PDFDocument, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFTextField } from 'pdf-lib';
+import { PDFDocument, PDFCheckBox, PDFDropdown, PDFName, PDFRadioGroup, PDFString, PDFTextField } from 'pdf-lib';
 import type {
   CustomFormTypeWidget,
   ExtractedFieldSuggestion,
@@ -175,16 +175,38 @@ export async function parseDocxTemplate(file: File): Promise<{
   }
 
   // Add any remaining existing tags not matched by Label: {tag}
-  for (const tag of existingTags) {
-    if (!seenTags.has(tag)) {
-      seenTags.add(tag);
+  // If a tag uses dot notation (e.g. "1.dob" or "defendant.age"), collapse into its parent tag
+  for (const rawTag of existingTags) {
+    const dotIdx = rawTag.indexOf('.');
+    const parentTag = dotIdx > 0 ? rawTag.slice(0, dotIdx) : rawTag;
+    const subtag = dotIdx > 0 ? rawTag.slice(dotIdx + 1) : null;
+
+    if (!seenTags.has(parentTag)) {
+      seenTags.add(parentTag);
+      const inferredFromSub =
+        subtag && ['dob', 'age', 'id_ssn', 'id_oln', 'race', 'sex', 'first_middle_last_name', 'phones'].includes(subtag)
+          ? 'znamewidgetpersonbusiness'
+          : subtag && ['street', 'city', 'state', 'zip', 'fulladdress'].includes(subtag)
+            ? 'zaddresswidget'
+            : subtag && ['signature', 'date', 'datetime'].includes(subtag) && parentTag.toLowerCase().includes('sig')
+              ? 'signaturewidget'
+              : subtag && ['statute', 'offense'].includes(subtag)
+                ? 'cborecorddata'
+                : inferWidgetFromLabel(parentTag);
+
       suggestedFields.push({
-        label: tag.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-        cftw_tag: tag,
-        widget: inferWidgetFromLabel(tag),
+        label: formatFieldLabel(parentTag),
+        cftw_tag: parentTag,
+        widget: inferredFromSub,
         required: false,
         label_position: 'above',
+        childSubtagMap: subtag ? { [rawTag]: subtag } : undefined,
       });
+    } else if (subtag) {
+      const existing = suggestedFields.find((f) => f.cftw_tag === parentTag);
+      if (existing) {
+        existing.childSubtagMap = { ...(existing.childSubtagMap || {}), [rawTag]: subtag };
+      }
     }
   }
 
@@ -192,11 +214,12 @@ export async function parseDocxTemplate(file: File): Promise<{
 }
 
 /**
- * Inject {cftw_tag} placeholders into an uploaded .docx template next to matching field labels.
+ * Inject {cftw_tag} and {parent.subtag} placeholders into an uploaded .docx template next to matching field labels.
  */
 export async function injectDocxTags(
   docxBase64: string,
-  widgets: CustomFormTypeWidget[]
+  widgets: CustomFormTypeWidget[],
+  templateSubtagBindings?: Record<string, string>
 ): Promise<{ updatedBase64: string; injectedCount: number }> {
   const zip = await JSZip.loadAsync(base64ToUint8Array(docxBase64));
   const docXmlFile = zip.file('word/document.xml');
@@ -207,15 +230,33 @@ export async function injectDocxTags(
   let xml = await docXmlFile.async('string');
   let injectedCount = 0;
 
+  // 1. Inject explicit parent.subtag bindings first (e.g. "Date of Birth" -> "{1.dob}")
+  if (templateSubtagBindings) {
+    for (const [labelKey, fullTag] of Object.entries(templateSubtagBindings)) {
+      if (!labelKey.trim() || !fullTag.trim()) continue;
+      const tagPlaceholder = `{${fullTag}}`;
+      if (xml.includes(tagPlaceholder)) {
+        injectedCount += 1;
+        continue;
+      }
+      const escapedLabel = labelKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(<w:t[^>]*>[^<]*${escapedLabel}\\s*:?)(</w:t>)`, 'i');
+      if (regex.test(xml)) {
+        xml = xml.replace(regex, `$1 ${tagPlaceholder}$2`);
+        injectedCount += 1;
+      }
+    }
+  }
+
+  // 2. Inject top-level widget tags
   for (const w of widgets) {
-    if (!w.cftw_tag || !w.label || w.widget === 'header') continue;
+    if (!w.cftw_tag || !w.label || w.widget === 'header' || w.row_num < 0) continue;
     const tagPlaceholder = `{${w.cftw_tag}}`;
     if (xml.includes(tagPlaceholder)) {
       injectedCount += 1;
       continue;
     }
 
-    // Try to find the label followed by colon inside <w:t> and append " {tag}"
     const escapedLabel = w.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`(<w:t[^>]*>[^<]*${escapedLabel}\\s*:?)(</w:t>)`, 'i');
     if (regex.test(xml)) {
@@ -383,13 +424,37 @@ export async function parsePdfTemplate(file: File): Promise<{
 }
 
 /**
- * Package data.json + optional template (.docx or .pdf) into a PSSP import-ready .zip Blob.
+ * Rename PDF AcroForm fields according to templateSubtagBindings (e.g. "owner_address" -> "13.address")
+ * without curly brackets, matching PSSP's PDF tag specification.
+ */
+export async function applyPdfSubtagBindings(
+  pdfBase64: string,
+  templateSubtagBindings: Record<string, string>
+): Promise<string> {
+  if (!Object.keys(templateSubtagBindings).length) return pdfBase64;
+  const pdfDoc = await PDFDocument.load(base64ToUint8Array(pdfBase64), { ignoreEncryption: true });
+  const form = pdfDoc.getForm();
+  for (const field of form.getFields()) {
+    const curName = field.getName();
+    const mapped = templateSubtagBindings[curName];
+    if (mapped) {
+      const clean = mapped.replace(/[\[\]{}]/g, '');
+      field.acroField.dict.set(PDFName.of('T'), PDFString.of(clean));
+    }
+  }
+  const bytes = await pdfDoc.save();
+  return arrayBufferToBase64(bytes.slice().buffer);
+}
+
+/**
+ * Package data.json + optional template (.docx, .doc, or .pdf) into a PSSP import-ready .zip Blob.
  */
 export async function buildPSSPZip(
   dataJson: PSSPDataJson,
   templateFileName: string | null,
   templateBase64: string | null,
-  autoInjectDocxTags = true
+  autoInjectDocxTags = true,
+  templateSubtagBindings?: Record<string, string>
 ): Promise<Blob> {
   const zip = new JSZip();
 
@@ -400,8 +465,20 @@ export async function buildPSSPZip(
     templateBase64 &&
     templateFileName.toLowerCase().endsWith('.docx')
   ) {
-    const injected = await injectDocxTags(templateBase64, dataJson.custom_form_type_widgets);
+    const injected = await injectDocxTags(
+      templateBase64,
+      dataJson.custom_form_type_widgets,
+      templateSubtagBindings
+    );
     finalTemplateBase64 = injected.updatedBase64;
+  } else if (
+    templateFileName &&
+    templateBase64 &&
+    templateFileName.toLowerCase().endsWith('.pdf') &&
+    templateSubtagBindings &&
+    Object.keys(templateSubtagBindings).length > 0
+  ) {
+    finalTemplateBase64 = await applyPdfSubtagBindings(templateBase64, templateSubtagBindings);
   }
 
   const hasFormTitle = dataJson.custom_form_type_widgets.some(

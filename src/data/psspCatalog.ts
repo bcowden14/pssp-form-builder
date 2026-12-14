@@ -178,6 +178,77 @@ export const COMMON_DATA_ITEMS: { label: string; path: string; module: string }[
   { label: 'Badge / ID Number', path: 'personnel.badge_number', module: 'Personnel' },
 ];
 
+export interface WidgetSubtagOption {
+  subtag: string;
+  label: string;
+}
+
+/**
+ * Valid PSSP parent.subtag child tags observed across official PSSP exports.
+ * Example: parent tag "1" -> Word/Excel "{1.dob}", "{1.age}" | PDF "1.dob", "1.age" (no brackets).
+ */
+export const WIDGET_SUBTAGS: Record<string, WidgetSubtagOption[]> = {
+  znamewidgetpersonbusiness: [
+    { subtag: 'name', label: 'Full Name' },
+    { subtag: 'first_middle_last_name', label: 'First Middle Last Name' },
+    { subtag: 'dob', label: 'Date of Birth (DOB)' },
+    { subtag: 'age', label: 'Age' },
+    { subtag: 'address', label: 'Full Address' },
+    { subtag: 'street', label: 'Street Address' },
+    { subtag: 'city', label: 'City' },
+    { subtag: 'state', label: 'State' },
+    { subtag: 'zip', label: 'ZIP Code' },
+    { subtag: 'phones', label: 'Phone Number(s)' },
+    { subtag: 'id_ssn', label: 'SSN' },
+    { subtag: 'id_oln', label: "Driver's License (OLN)" },
+    { subtag: 'race', label: 'Race' },
+    { subtag: 'sex', label: 'Sex' },
+    { subtag: 'ethnicity', label: 'Ethnicity' },
+    { subtag: 'height', label: 'Height' },
+    { subtag: 'weight', label: 'Weight' },
+    { subtag: 'eyecolor', label: 'Eye Color' },
+    { subtag: 'haircolor', label: 'Hair Color' },
+    { subtag: 'build', label: 'Build' },
+    { subtag: 'complexion', label: 'Complexion' },
+    { subtag: 'occupation', label: 'Occupation' },
+    { subtag: 'place_of_birth', label: 'Place of Birth' },
+  ],
+  zaddresswidget: [
+    { subtag: 'fulladdress', label: 'Full Address' },
+    { subtag: 'street', label: 'Street' },
+    { subtag: 'city', label: 'City' },
+    { subtag: 'state', label: 'State' },
+    { subtag: 'zip', label: 'ZIP Code' },
+  ],
+  signaturewidget: [
+    { subtag: 'signature', label: 'Signature Image' },
+    { subtag: 'date', label: 'Date Signed' },
+    { subtag: 'datetime', label: 'Date & Time Signed' },
+  ],
+  cborecorddata: [
+    { subtag: 'offense', label: 'Offense Description' },
+    { subtag: 'statute', label: 'Statute / Code' },
+  ],
+  cbopersonnel: [
+    { subtag: 'name', label: 'Personnel Name' },
+    { subtag: 'lastfirstname', label: 'Last, First Name' },
+    { subtag: 'badge', label: 'Badge Number' },
+  ],
+  zdatetimeedit: [
+    { subtag: 'date', label: 'Date Only' },
+    { subtag: 'time', label: 'Time Only' },
+  ],
+};
+
+export function getSubtagsForWidget(widget: string): WidgetSubtagOption[] {
+  return WIDGET_SUBTAGS[widget] || [];
+}
+
+export function formatTemplateTag(tag: string, isPdf: boolean, subtag?: string): string {
+  const full = subtag ? `${tag}.${subtag}` : tag;
+  return isPdf ? full : `{${full}}`;
+}
+
 export function sanitizeTag(input: string, forPdf = false): string {
   const cleaned = input
     .toLowerCase()

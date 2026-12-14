@@ -87,6 +87,8 @@ export interface SavedFormRecord {
   templateFileType: TemplateFileType;
   templateBase64: string | null;
   previewImageBase64?: string | null;
+  /** Maps template field names or labels to parent.subtag strings (e.g. "owner_address" -> "13.address") */
+  templateSubtagBindings?: Record<string, string>;
   notes?: string;
 }
 
@@ -102,4 +104,6 @@ export interface ExtractedFieldSuggestion {
   cbo_name?: string | null;
   dropdownOptions?: string[];
   sourcePdfFieldName?: string;
+  /** Child sub-tag bindings collapsed into this parent widget (sourceFieldName -> subtag like "name" or "address") */
+  childSubtagMap?: Record<string, string>;
 }

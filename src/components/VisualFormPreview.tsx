@@ -292,7 +292,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
       </div>
 
       {/* Document + Interactive Field Overlays */}
-      <div className="p-4 bg-slate-200/70 overflow-auto max-h-[720px] flex justify-center">
+      <div className="p-4 bg-slate-200/70 overflow-auto max-h-[720px] flex items-start justify-center">
         {renderError ? (
           <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg text-xs">
             {renderError}
@@ -300,7 +300,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
         ) : (
           <div
             ref={overlayRef}
-            className="relative inline-block shadow-md bg-white select-none"
+            className="relative inline-block shrink-0 shadow-md bg-white select-none"
             style={{
               lineHeight: 0,
               ...(isPdf && canvasSize ? { width: `${canvasSize.w}px`, height: `${canvasSize.h}px` } : {}),

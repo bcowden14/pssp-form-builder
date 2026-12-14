@@ -103,9 +103,11 @@ export const FormEditor: React.FC<FormEditorProps> = ({
   }
 
   function handleAddWidget(widgetType = 'zlineedit', label = 'New Field', extra?: Partial<CustomFormTypeWidget>) {
+    const nextTag = String(widgets.length + 1);
     const newW = createDefaultWidget({
       widget: widgetType,
       label,
+      cftw_tag: nextTag,
       row_num: widgets.length,
       col_num: 0,
       ...extra,
@@ -113,6 +115,15 @@ export const FormEditor: React.FC<FormEditorProps> = ({
     updateWidgets([...widgets, newW]);
     setSelectedId(newW.custom_form_type_widgetsid);
     setRightTab('inspector');
+  }
+
+  function handleRenumberTags() {
+    updateWidgets(
+      widgets.map((w, idx) => ({
+        ...w,
+        cftw_tag: String(idx + 1),
+      }))
+    );
   }
 
   function handleUpdateSelected(patch: Partial<CustomFormTypeWidget>) {
@@ -417,11 +428,11 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono flex items-center gap-1.5">
               {isPdf ? (
                 <>
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-rose-600" /> PDF: tag (no brackets)
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-rose-600" /> PDF: 1, 2, 3 (no {'{}'})
                 </>
               ) : (
                 <>
-                  <FileText className="w-3.5 h-3.5 text-blue-600" /> Word: {'{tag}'}
+                  <FileText className="w-3.5 h-3.5 text-blue-600" /> Word/Excel: {'{1}, {2}, {3}'}
                 </>
               )}
             </div>
@@ -448,6 +459,13 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             </div>
             <div className="flex items-center gap-2">
               <button
+                onClick={handleRenumberTags}
+                title="Renumber all field tags sequentially 1, 2, 3..."
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium rounded-lg"
+              >
+                1, 2, 3...
+              </button>
+              <button
                 onClick={() => handleAddWidget('zlineedit', `Field ${widgets.length + 1}`)}
                 className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg"
               >
@@ -456,7 +474,6 @@ export const FormEditor: React.FC<FormEditorProps> = ({
               <button
                 onClick={() =>
                   handleAddWidget('zlabel', 'Case Number', {
-                    cftw_tag: 'case_number',
                     additional_widget_info: 'cases.case_number',
                   })
                 }

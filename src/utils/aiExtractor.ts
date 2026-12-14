@@ -1,5 +1,4 @@
 import type { ExtractedFieldSuggestion } from '../types/pssp';
-import { sanitizeTag } from '../data/psspCatalog';
 import { inferWidgetFromLabel } from './parsers';
 
 const GEMINI_KEY_STORAGE = 'pssp_builder_gemini_api_key';
@@ -18,13 +17,13 @@ export function saveGeminiApiKey(key: string): void {
 
 /**
  * Use Gemini Vision (gemini-2.5-flash) to extract form fields from a scanned PDF or image
- * and map them to Public Safety Suite Pro widget types and tags.
+ * and map them to Public Safety Suite Pro widget types and sequential numeric tags (1, 2, 3...).
  */
 export async function extractFieldsWithGeminiAI(
   fileBase64: string,
   mimeType: string,
   apiKey: string,
-  forPdf = false
+  _forPdf = false
 ): Promise<{ formName: string; fields: ExtractedFieldSuggestion[] }> {
   const prompt = `You are an expert in CentralSquare Public Safety Suite Pro (PSSP) Custom Forms.
 Analyze the attached physical/scanned form document or image and extract EVERY fillable field, checkbox, dropdown, date/time, signature, and section header in reading order.
@@ -97,16 +96,10 @@ Return ONLY valid JSON with this exact shape:
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
   const parsed = JSON.parse(rawText);
 
-  const seen = new Set<string>();
-  const fields: ExtractedFieldSuggestion[] = (parsed.fields || []).map((f: any) => {
-    let tag = sanitizeTag(f.cftw_tag || f.label || 'field', forPdf);
-    let idx = 2;
-    while (seen.has(tag)) {
-      tag = `${sanitizeTag(f.cftw_tag || f.label || 'field', forPdf)}_${idx++}`;
-    }
-    seen.add(tag);
+  const fields: ExtractedFieldSuggestion[] = (parsed.fields || []).map((f: any, idx: number) => {
+    const tag = String(idx + 1);
     return {
-      label: String(f.label || tag),
+      label: String(f.label || `Field ${idx + 1}`),
       cftw_tag: tag,
       widget: String(f.widget || inferWidgetFromLabel(String(f.label || ''))),
       required: Boolean(f.required),
@@ -123,28 +116,22 @@ Return ONLY valid JSON with this exact shape:
 
 /**
  * Client-side fallback heuristic extractor when no AI API key is configured.
- * Parses pasted text or OCR lines into PSSP field suggestions.
+ * Parses pasted text or OCR lines into PSSP field suggestions with sequential numeric tags (1, 2, 3...).
  */
 export function extractFieldsFromTextHeuristic(
   rawText: string,
-  forPdf = false
+  _forPdf = false
 ): ExtractedFieldSuggestion[] {
   const lines = rawText
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
   const results: ExtractedFieldSuggestion[] = [];
-  const seen = new Set<string>();
 
   for (const line of lines) {
     const cleaned = line.replace(/[:_\[\]]+$/g, '').trim();
     if (cleaned.length < 2 || cleaned.length > 80) continue;
-    let tag = sanitizeTag(cleaned, forPdf);
-    let suffix = 2;
-    while (seen.has(tag)) {
-      tag = `${sanitizeTag(cleaned, forPdf)}_${suffix++}`;
-    }
-    seen.add(tag);
+    const tag = String(results.length + 1);
     results.push({
       label: cleaned,
       cftw_tag: tag,

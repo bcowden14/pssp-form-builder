@@ -6,7 +6,6 @@ import type {
   PSSPDataJson,
   TemplateFileType,
 } from '../types/pssp';
-import { sanitizeTag } from '../data/psspCatalog';
 
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -154,11 +153,9 @@ export async function parseDocxTemplate(file: File): Promise<{
     for (const lm of labelMatches) {
       const label = lm[1].trim();
       if (label.length < 2) continue;
-      let tag = sanitizeTag(label);
-      let suffix = 2;
-      while (seenTags.has(tag)) {
-        tag = `${sanitizeTag(label)}_${suffix++}`;
-      }
+      let seq = suggestedFields.length + 1;
+      while (seenTags.has(String(seq))) seq += 1;
+      const tag = String(seq);
       seenTags.add(tag);
       suggestedFields.push({
         label,
@@ -242,16 +239,11 @@ export async function parsePdfTemplate(file: File): Promise<{
   const fields = form.getFields();
 
   const suggestedFields: ExtractedFieldSuggestion[] = [];
-  const seenTags = new Set<string>();
 
-  for (const field of fields) {
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i];
     const rawName = field.getName();
-    let tag = sanitizeTag(rawName, true);
-    let suffix = 2;
-    while (seenTags.has(tag)) {
-      tag = `${sanitizeTag(rawName, true)}_${suffix++}`;
-    }
-    seenTags.add(tag);
+    const tag = String(i + 1);
 
     const label = rawName
       .replace(/[_-]+/g, ' ')

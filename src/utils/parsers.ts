@@ -690,7 +690,7 @@ export async function buildPSSPZip(
     fill_holes: null,
     is_user_visible: null,
     retain_value: null,
-    default_value: null,
+    default_value: dataJson.custom_form_type.name || null,
     system_managed: false,
     system_managed_description: null,
     display_on_screen: false,

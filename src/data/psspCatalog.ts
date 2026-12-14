@@ -25,7 +25,7 @@ export const PSSP_MODULES: PSSPModuleDefinition[] = [
     module: 'CAD',
     formTypes: [
       { label: 'Alarm Billing', record_type: 'alarm_billing', parenttable: 'alarm_billing' },
-      { label: 'CFS', record_type: 'cfs', parenttable: 'cfs' },
+      { label: 'CFS (CAD Incident)', record_type: 'cad_incidents', parenttable: 'cad_incidents' },
       { label: 'Tow Call', record_type: 'tow_call', parenttable: 'tow_call' },
     ],
   },
@@ -133,27 +133,33 @@ export const PSSP_WIDGETS: PSSPWidgetDefinition[] = [
   { widget: 'zspinbox', label: 'Whole Number (Integer)', category: 'Text & Numbers', description: 'Numeric integer spinner' },
   { widget: 'zfloatedit', label: 'Decimal Number', category: 'Text & Numbers', description: 'Floating-point numeric input' },
   { widget: 'zmoneyedit', label: 'Currency / Money', category: 'Text & Numbers', description: 'Dollar amount input' },
+  { widget: 'sequenceLineEdit', label: 'Auto-Sequence Number', category: 'Text & Numbers', description: 'Pro Suite auto-incrementing record sequence' },
 
   // Dates & Times
-  { widget: 'zdateedit', label: 'Date', category: 'Dates & Times', description: 'Calendar date picker' },
-  { widget: 'zdatetimeedit', label: 'Date & Time', category: 'Dates & Times', description: 'Date and time selector' },
+  { widget: 'zdateedit', label: 'Date', category: 'Dates & Times', description: 'Calendar date picker (supports .month, .day, .year)' },
+  { widget: 'zdatetimeedit', label: 'Date & Time', category: 'Dates & Times', description: 'Date and time selector (supports .date, .time)' },
 
   // Yes/No & Checkboxes
-  { widget: 'yesnochk', label: 'Checkbox (Yes/No)', category: 'Yes/No & Checkboxes', description: 'Single boolean checkbox' },
-  { widget: 'yesnochk_altdisplay', label: 'Checkbox (Alt Display)', category: 'Yes/No & Checkboxes', description: 'Checkbox with custom/alternate display label' },
+  { widget: 'yesnochk', label: 'Checkbox (Yes/No)', category: 'Yes/No & Checkboxes', description: 'Single boolean check box' },
+  { widget: 'yesnochklineedit', label: 'Checkbox + Text Line', category: 'Yes/No & Checkboxes', description: 'Check box paired with an inline text explanation' },
+  { widget: 'yesnochk_altdisplay', label: 'Checkbox (Alt Display)', category: 'Yes/No & Checkboxes', description: 'Check box with custom/alternate display label' },
   { widget: 'yesnocbo', label: 'Yes/No Dropdown', category: 'Yes/No & Checkboxes', description: 'Dropdown with Yes / No options' },
   { widget: 'yesnocbolineedit', label: 'Yes/No + Explanation', category: 'Yes/No & Checkboxes', description: 'Yes/No dropdown paired with a text explanation field' },
 
   // Dropdowns & Lists
   { widget: 'cbocustom', label: 'Dropdown - Custom', category: 'Dropdowns & Lists', description: 'Custom agency-defined dropdown list', supportsPdfFieldMap: true },
-  { widget: 'cbostandard', label: 'Dropdown - Standard', category: 'Dropdowns & Lists', description: 'PSSP standard code table dropdown', supportsPdfFieldMap: true },
-  { widget: 'cbopersonnel', label: 'Personnel Dropdown', category: 'Dropdowns & Lists', description: 'Select an officer or system user', defaultAdditionalInfo: 'all_users' },
+  { widget: 'cbostandard', label: 'Dropdown - Standard List', category: 'Dropdowns & Lists', description: 'Pro Suite built-in code table (Race, Sex, State, Offense, etc.)', supportsPdfFieldMap: true },
+  { widget: 'cbopersonnel', label: 'Personnel / Officer Dropdown', category: 'Dropdowns & Lists', description: 'Select an officer or system user', defaultAdditionalInfo: 'all_users' },
   { widget: 'zcomboitemlist', label: 'Multi-Select List', category: 'Dropdowns & Lists', description: 'Multi-select dropdown list', supportsPdfFieldMap: true, defaultSubtype: 'cbopersonnel', defaultAdditionalInfo: 'all_users' },
 
   // System & Record Data
-  { widget: 'zlabel', label: 'Data Item (System Pull)', category: 'System & Record Data', description: 'Auto-pulls a read-only value from the parent record (e.g. Case #, CFS Date/Time)' },
-  { widget: 'cborecorddata', label: 'Record Data Selector', category: 'System & Record Data', description: 'Select related record data (e.g. Offenses, Vehicles)', defaultAdditionalInfo: 'offenses' },
-  { widget: 'znamewidgetpersonbusiness', label: 'Name - Person/Business', category: 'System & Record Data', description: 'Recommended for all name-related items (auto-maps demographics)', supportsPdfFieldMap: true, defaultSubtype: 'cborecorddata', defaultAdditionalInfo: 'address,place_of_birth,build,complexion,dob,ethnicity,eyecolor,haircolor,height,occupation,id_oln,phones,race,sex,id_ssn,weight' },
+  { widget: 'zlabel', label: 'Data Item (System Pull)', category: 'System & Record Data', description: 'Auto-pulls a read-only value from the parent record (e.g. Case #, CFS #)' },
+  { widget: 'cborecorddata', label: 'Record Data Selector', category: 'System & Record Data', description: 'Select related record data (e.g. Offenses from case)', defaultAdditionalInfo: 'offenses' },
+  { widget: 'linktorecord', label: 'Link to CFS', category: 'System & Record Data', description: 'Links the form to a CAD Call for Service record' },
+  { widget: 'znamewidgetpersonbusiness', label: 'Name - Person/Business', category: 'System & Record Data', description: 'Recommended for person or business records (auto-maps demographics)', supportsPdfFieldMap: true, defaultSubtype: null, defaultAdditionalInfo: 'address,dob' },
+  { widget: 'znamewidgetperson', label: 'Name - Person Only', category: 'System & Record Data', description: 'Person record selector', supportsPdfFieldMap: true, defaultSubtype: null, defaultAdditionalInfo: 'address,dob' },
+  { widget: 'znamewidgetbusiness', label: 'Name - Business Only', category: 'System & Record Data', description: 'Business record selector', defaultSubtype: null },
+  { widget: 'zvehiclewidget', label: 'Vehicle Record', category: 'System & Record Data', description: 'Vehicle record (year, make, model, VIN, plate, color)' },
   { widget: 'zaddresswidget', label: 'Address', category: 'System & Record Data', description: 'Structured street/city/state/zip address block' },
 
   // Layout & Signatures
@@ -161,21 +167,62 @@ export const PSSP_WIDGETS: PSSPWidgetDefinition[] = [
   { widget: 'signaturewidget', label: 'Signature', category: 'Layout & Signatures', description: 'Electronic signature capture with optional date', defaultAdditionalInfo: 'include_date' },
 ];
 
+export interface PSSPStandardList {
+  id: string;
+  name: string;
+  info: string;
+  cbo: string | null;
+  def?: string;
+}
+
+/** Built-in Pro Suite standard lists verified across sample exports */
+export const PSSP_STD_LISTS: PSSPStandardList[] = [
+  { id: 'race', name: 'Race', info: 'races\tnull\tnull', cbo: null },
+  { id: 'sex', name: 'Sex', info: 'sexes\tnull\tnull', cbo: null },
+  { id: 'ethnicity', name: 'Ethnicity', info: 'ethnicities\tnull\tnull', cbo: null },
+  { id: 'state', name: 'State', info: 'states\tnull\tnull', cbo: 'State' },
+  { id: 'eyecolor', name: 'Eye Color', info: 'eyecolors\tcolor\tnull', cbo: 'Eye Color' },
+  { id: 'haircolor', name: 'Hair Color', info: 'haircolors\tdescription\tnull', cbo: 'Hair Color' },
+  { id: 'rank', name: 'Rank', info: 'user_rank_types\tdescription\tnull', cbo: 'Ranks' },
+  { id: 'jobtitle', name: 'Personnel Job Title', info: 'user_job_titles\tnull\tcommon_entries', cbo: 'Personnel Job Title' },
+  { id: 'offense', name: 'Offense / Charge', info: 'offenses\tnull\tnull', cbo: null, def: 'no_default' },
+  { id: 'residency', name: 'Bias Profiling Residency', info: 'bias_profiling_residency_types\tcode\tnull', cbo: 'Bias Profiling Residency' },
+  { id: 'evidence', name: 'Evidence Type Details', info: 'evidence_type_details\tdescription\tnull', cbo: 'Evidence Type Details' },
+  { id: 'drugmeasure', name: 'Drug Measure', info: 'case_ecitation_codes,drug_measures\tdescription\tnull', cbo: null },
+  { id: 'warrantcounty', name: 'Warrant County', info: 'warrant_county\tnull\tcommon_entries', cbo: 'Warrant County' },
+];
+
+/** Verified Pro Suite system data items (zlabel additional_widget_info paths) */
 export const COMMON_DATA_ITEMS: { label: string; path: string; module: string }[] = [
-  { label: 'Case Number', path: 'cases.case_number', module: 'Cases' },
-  { label: 'Incident Report #', path: 'cases.incident_number', module: 'Cases' },
-  { label: 'Arrest / Incident Location', path: 'cases.case_cfs.casesid.incident_addressesid.fulladdress', module: 'Cases' },
-  { label: 'Reported Date/Time', path: 'cases.reported_date', module: 'Cases' },
-  { label: 'Primary Offense', path: 'cases.primary_offense', module: 'Cases' },
-  { label: 'CFS #', path: 'cfs.cfs_number', module: 'CAD' },
-  { label: 'CFS Date/Time', path: 'cfs.cfs_datetime', module: 'CAD' },
-  { label: 'Entered Date/Time', path: 'cfs.entered_datetime', module: 'CAD' },
-  { label: 'Dispatcher', path: 'cfs.dispatcher', module: 'CAD' },
-  { label: 'Primary Incident Code', path: 'cfs.primary_incident_code', module: 'CAD' },
-  { label: 'Inmate Name', path: 'inmate.full_name', module: 'Jail' },
-  { label: 'Booking Number', path: 'inmate.booking_number', module: 'Jail' },
-  { label: 'Personnel Full Name', path: 'personnel.full_name', module: 'Personnel' },
-  { label: 'Badge / ID Number', path: 'personnel.badge_number', module: 'Personnel' },
+  { label: 'Case Number', path: 'cases.casename', module: 'Cases' },
+  { label: 'CFS Number (from Case)', path: 'cases.case_cfs.incidentname', module: 'Cases' },
+  { label: 'Case Date', path: 'cases.case_datetime_date', module: 'Cases' },
+  { label: 'Case Time', path: 'cases.case_datetime_time', module: 'Cases' },
+  { label: 'Case End Date', path: 'cases.case_datetime_to_date', module: 'Cases' },
+  { label: 'Reported Date', path: 'cases.reported_at_date', module: 'Cases' },
+  { label: 'Reported Time', path: 'cases.reported_at_time', module: 'Cases' },
+  { label: 'Incident Address (Full)', path: 'cases.incident_addressesid.fulladdress', module: 'Cases' },
+  { label: 'Incident Street', path: 'cases.incident_addressesid.street', module: 'Cases' },
+  { label: 'Incident City', path: 'cases.incident_addressesid.city', module: 'Cases' },
+  { label: 'Incident State', path: 'cases.incident_addressesid.state', module: 'Cases' },
+  { label: 'CFS Address (Full)', path: 'cases.case_cfs.addressesid.fulladdress', module: 'Cases' },
+  { label: 'Incident Type', path: 'cases.case_cfs.incident_code.description', module: 'Cases' },
+  { label: 'Incident Code Description', path: 'cases.incident_codesid.description', module: 'Cases' },
+  { label: 'Offenses with Counts', path: 'cases.case_offenses_with_counts', module: 'Cases' },
+  { label: 'Type of Report', path: 'cases.case_investigation_typesid.description', module: 'Cases' },
+  { label: 'Primary Narrative', path: 'cases.case_narrative_type_1.case_narrative', module: 'Cases' },
+  { label: 'Report Area / Zone', path: 'cases.case_zonesid.description', module: 'Cases' },
+  { label: 'Primary Officer (Last, First)', path: 'cases.primaryofficer.lastfirstname', module: 'Cases' },
+  { label: 'Primary Officer (First Last)', path: 'cases.primaryofficer.firstlastname', module: 'Cases' },
+  { label: 'Primary Officer Badge', path: 'cases.primaryofficer.callnum', module: 'Cases' },
+  { label: 'Primary Officer Unit', path: 'cases.primaryofficer.cad_unit', module: 'Cases' },
+  { label: 'Primary Officer Rank', path: 'cases.primaryofficer.job_title', module: 'Cases' },
+  { label: 'Primary Officer Agency', path: 'cases.primaryofficer.agenciesid.name', module: 'Cases' },
+  { label: 'Agency ORI', path: 'cases.primaryofficer.agenciesid.ori', module: 'Cases' },
+  { label: 'Agency Phone', path: 'cases.primaryofficer.agenciesid.phone', module: 'Cases' },
+  { label: 'CFS Number', path: 'cad_incidents.incidentname', module: 'CAD' },
+  { label: 'CFS Reported Date/Time', path: 'cad_incidents.incident_date_from', module: 'CAD' },
+  { label: 'CFS Incident Address', path: 'cad_incidents.addressesid.fulladdress', module: 'CAD' },
 ];
 
 export interface WidgetSubtagOption {
@@ -189,8 +236,12 @@ export interface WidgetSubtagOption {
  */
 export const WIDGET_SUBTAGS: Record<string, WidgetSubtagOption[]> = {
   znamewidgetpersonbusiness: [
-    { subtag: 'name', label: 'Full Name' },
+    { subtag: 'first_last_name', label: 'First Last Name' },
     { subtag: 'first_middle_last_name', label: 'First Middle Last Name' },
+    { subtag: 'first_name', label: 'First Name' },
+    { subtag: 'last_first_name', label: 'Last, First Name' },
+    { subtag: 'full_name', label: 'Full Name' },
+    { subtag: 'name', label: 'Name' },
     { subtag: 'dob', label: 'Date of Birth (DOB)' },
     { subtag: 'age', label: 'Age' },
     { subtag: 'address', label: 'Full Address' },
@@ -213,6 +264,36 @@ export const WIDGET_SUBTAGS: Record<string, WidgetSubtagOption[]> = {
     { subtag: 'occupation', label: 'Occupation' },
     { subtag: 'place_of_birth', label: 'Place of Birth' },
   ],
+  znamewidgetperson: [
+    { subtag: 'name', label: 'Full Name' },
+    { subtag: 'dob', label: 'Date of Birth (DOB)' },
+    { subtag: 'age', label: 'Age' },
+    { subtag: 'address', label: 'Full Address' },
+    { subtag: 'street', label: 'Street' },
+    { subtag: 'city', label: 'City' },
+    { subtag: 'state', label: 'State' },
+    { subtag: 'zip', label: 'ZIP Code' },
+    { subtag: 'id_ssn', label: 'SSN' },
+    { subtag: 'phones', label: 'Phone Number(s)' },
+  ],
+  znamewidgetbusiness: [
+    { subtag: 'name', label: 'Business Name' },
+    { subtag: 'street', label: 'Street' },
+    { subtag: 'city', label: 'City' },
+    { subtag: 'state', label: 'State' },
+    { subtag: 'zip', label: 'ZIP Code' },
+    { subtag: 'phones', label: 'Phone Number(s)' },
+  ],
+  zvehiclewidget: [
+    { subtag: 'year', label: 'Year' },
+    { subtag: 'make', label: 'Make' },
+    { subtag: 'model', label: 'Model' },
+    { subtag: 'color_1', label: 'Color' },
+    { subtag: 'plate_#', label: 'License Plate #' },
+    { subtag: 'plate_state', label: 'Plate State' },
+    { subtag: 'vin', label: 'VIN' },
+    { subtag: 'plate_expires', label: 'Plate Expiration' },
+  ],
   zaddresswidget: [
     { subtag: 'fulladdress', label: 'Full Address' },
     { subtag: 'street', label: 'Street' },
@@ -233,6 +314,11 @@ export const WIDGET_SUBTAGS: Record<string, WidgetSubtagOption[]> = {
     { subtag: 'name', label: 'Personnel Name' },
     { subtag: 'lastfirstname', label: 'Last, First Name' },
     { subtag: 'badge', label: 'Badge Number' },
+  ],
+  zdateedit: [
+    { subtag: 'month', label: 'Month' },
+    { subtag: 'day', label: 'Day' },
+    { subtag: 'year', label: 'Year' },
   ],
   zdatetimeedit: [
     { subtag: 'date', label: 'Date Only' },

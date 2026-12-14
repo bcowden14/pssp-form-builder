@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Shield, FolderKanban, UploadCloud, Wrench } from 'lucide-react';
+import {
+  Shield,
+  FolderKanban,
+  UploadCloud,
+  Wrench,
+  Copy,
+  FileCheck2,
+} from 'lucide-react';
 import type { SavedFormRecord } from './types/pssp';
 import {
   deleteFormFromLibrary,
@@ -9,8 +16,9 @@ import {
 import { IntakePanel } from './components/IntakePanel';
 import { LibraryView } from './components/LibraryView';
 import { FormEditor } from './components/FormEditor';
+import { CheckExportPanel, CloneFormPanel } from './components/CloneAndCheckPanels';
 
-type ActiveView = 'intake' | 'editor' | 'library';
+type ActiveView = 'intake' | 'editor' | 'clone' | 'check' | 'library';
 
 export default function App() {
   const [view, setView] = useState<ActiveView>('intake');
@@ -59,59 +67,81 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      {/* Top Navigation */}
-      <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-20">
+    <div className="min-h-screen flex flex-col bg-[#F6F6F6] text-[#151515]">
+      {/* CentralSquare Branded Top Navigation */}
+      <header className="bg-[#151515] text-white border-b border-[#333333] sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-[#ED591F] flex items-center justify-center">
               <Shield className="w-4 h-4 text-white" />
             </div>
             <div>
               <div className="font-semibold text-sm leading-tight">
-                PSSP Custom Form Builder
+                Pro Suite Custom Form Builder
               </div>
               <div className="text-[11px] text-slate-400 leading-tight">
-                Public Safety Suite Pro • Schema v219
+                CentralSquare Professional Services | Schema v219
               </div>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1">
+          <nav className="flex items-center gap-1 overflow-x-auto">
             <button
               onClick={() => setView('intake')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
                 view === 'intake'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
+                  ? 'bg-[#0A65E6] text-white'
+                  : 'text-slate-300 hover:bg-[#333333]'
               }`}
             >
               <UploadCloud className="w-4 h-4" />
-              New / Intake
+              Build from Form
             </button>
             <button
               onClick={() => activeForm && setView('editor')}
               disabled={!activeForm}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition disabled:opacity-40 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition disabled:opacity-40 shrink-0 ${
                 view === 'editor'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
+                  ? 'bg-[#0A65E6] text-white'
+                  : 'text-slate-300 hover:bg-[#333333]'
               }`}
             >
               <Wrench className="w-4 h-4" />
               Editor
             </button>
             <button
+              onClick={() => setView('clone')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
+                view === 'clone'
+                  ? 'bg-[#0A65E6] text-white'
+                  : 'text-slate-300 hover:bg-[#333333]'
+              }`}
+            >
+              <Copy className="w-4 h-4" />
+              Clone for Agency
+            </button>
+            <button
+              onClick={() => setView('check')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
+                view === 'check'
+                  ? 'bg-[#0A65E6] text-white'
+                  : 'text-slate-300 hover:bg-[#333333]'
+              }`}
+            >
+              <FileCheck2 className="w-4 h-4" />
+              Check Export
+            </button>
+            <button
               onClick={() => setView('library')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
                 view === 'library'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
+                  ? 'bg-[#0A65E6] text-white'
+                  : 'text-slate-300 hover:bg-[#333333]'
               }`}
             >
               <FolderKanban className="w-4 h-4" />
               Saved Library
-              <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-slate-800 text-slate-200">
+              <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-[#333333] text-slate-200">
                 {library.length}
               </span>
             </button>
@@ -122,6 +152,8 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
         {view === 'intake' && <IntakePanel onFormReady={handleFormReady} />}
+        {view === 'clone' && <CloneFormPanel />}
+        {view === 'check' && <CheckExportPanel />}
         {view === 'library' && (
           <LibraryView
             forms={library}

@@ -18,6 +18,8 @@ import {
   Eye,
   LayoutGrid,
   SlidersHorizontal,
+  Search,
+  FileDown,
 } from 'lucide-react';
 import type {
   CustomFormFieldMapping,
@@ -34,11 +36,13 @@ import {
   formatTemplateTag,
   getSubtagsForWidget,
   PSSP_MODULES,
+  PSSP_STD_LISTS,
   PSSP_WIDGETS,
   sanitizeTag,
 } from '../data/psspCatalog';
 import { createDefaultWidget } from '../utils/psspFactory';
 import { arrayBufferToBase64, buildPSSPZip } from '../utils/parsers';
+import { generateBuildSheetMarkdown } from '../utils/consultantTools';
 import { VisualFormPreview } from './VisualFormPreview';
 
 interface FormEditorProps {
@@ -70,6 +74,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
   const [newMapVal, setNewMapVal] = useState('');
   const [newBindingField, setNewBindingField] = useState('');
   const [newBindingSubtag, setNewBindingSubtag] = useState('');
+  const [fieldSearch, setFieldSearch] = useState('');
 
   const { dataJson } = record;
   const widgets = dataJson.custom_form_type_widgets;
@@ -416,9 +421,27 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             </button>
 
             <button
+              onClick={() => {
+                const md = generateBuildSheetMarkdown(record);
+                const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${record.name.replace(/[^a-z0-9 _-]+/gi, '').trim() || 'Form'} - Build Sheet.md`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              title="Download printable consultant Build Sheet and after-import checklist"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800"
+            >
+              <FileDown className="w-4 h-4" />
+              Build Sheet
+            </button>
+
+            <button
               onClick={handleExportZip}
               disabled={exporting}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-[#0A65E6] hover:bg-blue-700 text-white shadow-xs"
             >
               <Download className="w-4 h-4" />
               {exporting ? 'Packaging...' : 'Export PSSP .zip'}
@@ -779,8 +802,18 @@ export const FormEditor: React.FC<FormEditorProps> = ({
           <div className="p-3.5 max-h-[700px] overflow-y-auto">
             {rightTab === 'fields' && (
               <div className="space-y-2.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={fieldSearch}
+                    onChange={(e) => setFieldSearch(e.target.value)}
+                    placeholder="Filter fields by label, tag, or type..."
+                    className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#0A65E6]"
+                  />
+                </div>
                 <p className="text-[11px] text-slate-500">
-                  Rename any field label or tag and choose its PSSP field type. Click a row to highlight it on the preview.
+                  Rename any field label or tag and choose its Pro Suite field type. Click a row to highlight it on the preview.
                 </p>
                 {widgets.filter((w) => w.row_num >= 0).length === 0 ? (
                   <div className="text-xs text-slate-500 text-center py-8">
@@ -788,7 +821,16 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                   </div>
                 ) : (
                   widgets
-                    .filter((w) => w.row_num >= 0)
+                    .filter((w) => {
+                      if (w.row_num < 0) return false;
+                      if (!fieldSearch.trim()) return true;
+                      const q = fieldSearch.toLowerCase();
+                      return (
+                        w.label.toLowerCase().includes(q) ||
+                        w.cftw_tag.toLowerCase().includes(q) ||
+                        w.widget.toLowerCase().includes(q)
+                      );
+                    })
                     .map((w) => {
                       const isSelected = w.custom_form_type_widgetsid === selectedId;
                       return (
@@ -959,6 +1001,39 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                         ))}
                       </select>
                     </div>
+
+                    {selectedWidget.widget === 'cbostandard' && (
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">
+                          Pro Suite Standard List
+                        </label>
+                        <select
+                          value={
+                            PSSP_STD_LISTS.find(
+                              (l) => l.info === selectedWidget.additional_widget_info
+                            )?.id || ''
+                          }
+                          onChange={(e) => {
+                            const found = PSSP_STD_LISTS.find((l) => l.id === e.target.value);
+                            if (found) {
+                              handleUpdateSelected({
+                                additional_widget_info: found.info,
+                                cbo_name: found.cbo,
+                                default_value: found.def ?? null,
+                              });
+                            }
+                          }}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-xs"
+                        >
+                          <option value="">-- Select standard list --</option>
+                          {PSSP_STD_LISTS.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
 
                     {selectedWidget.widget === 'zlabel' && (
                       <div>

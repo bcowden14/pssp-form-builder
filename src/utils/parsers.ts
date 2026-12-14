@@ -306,10 +306,61 @@ export async function buildPSSPZip(
     finalTemplateBase64 = injected.updatedBase64;
   }
 
+  const hasFormTitle = dataJson.custom_form_type_widgets.some(
+    (w) => w.cftw_tag === 'form_title' || w.row_num === -1
+  );
+
+  const widgetsWithFormTitle = hasFormTitle
+    ? dataJson.custom_form_type_widgets
+    : [
+        ...dataJson.custom_form_type_widgets,
+        {
+          custom_form_typesid: dataJson.custom_form_type_widgets[0]?.custom_form_typesid ?? 1000,
+          widget: 'zlineedit',
+          cbo_name: null,
+          cbo_item_name: null,
+          additional_widget_info: null,
+          label: 'Form Title',
+          label_position: 'above' as const,
+          cftw_tag: 'form_title',
+          persist: false,
+          required: false,
+          cftwt_tag: null,
+          row_num: -1,
+          col_num: 0,
+          has_involvement: false,
+          bold_label: 4,
+          widget_subtype: null,
+          seq_prefix_other: null,
+          seq_number: 0,
+          seq_number_of_digits: 0,
+          sys_record_sequencesid: null,
+          description: null,
+          number_format: null,
+          sequence_time_span: null,
+          minimum_sequence_number: null,
+          share_sub_sequences: null,
+          fill_holes: null,
+          is_user_visible: null,
+          retain_value: false,
+          default_value: null,
+          system_managed: false,
+          system_managed_description: null as unknown as string,
+          display_on_screen: false,
+          display_on_printout: false,
+          printing_behaviors: 'print_desc' as const,
+          custom_form_type_widgetsid: 99999,
+          char_limit: 0,
+        },
+      ];
+
   const normalizedData: PSSPDataJson = {
     ...dataJson,
     custom_form_type: {
       ...dataJson.custom_form_type,
+      propertyid:
+        dataJson.custom_form_type.propertyid ??
+        (templateFileName ? 100001 : null),
       filetype: templateFileName
         ? templateFileName.toLowerCase().endsWith('.pdf')
           ? 'pdf'
@@ -320,6 +371,7 @@ export async function buildPSSPZip(
         : dataJson.custom_form_type.property_desc,
       property_subtype: templateFileName ? 'attached_doc' : dataJson.custom_form_type.property_subtype,
     },
+    custom_form_type_widgets: widgetsWithFormTitle,
   };
 
   zip.file('data.json', JSON.stringify(normalizedData, null, 2));

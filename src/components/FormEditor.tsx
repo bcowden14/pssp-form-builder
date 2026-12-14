@@ -1,0 +1,820 @@
+import React, { useRef, useState } from 'react';
+import {
+  Save,
+  Download,
+  Plus,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Copy,
+  FileText,
+  FileSpreadsheet,
+  Code2,
+  Tags,
+  AlertTriangle,
+  Check,
+  Database,
+  Upload,
+} from 'lucide-react';
+import type {
+  CustomFormFieldMapping,
+  CustomFormTypeWidget,
+  FormKind,
+  FormLayout,
+  LabelPosition,
+  PrintingBehavior,
+  SavedFormRecord,
+} from '../types/pssp';
+import {
+  COMMON_DATA_ITEMS,
+  PSSP_MODULES,
+  PSSP_WIDGETS,
+  sanitizeTag,
+} from '../data/psspCatalog';
+import { createDefaultWidget } from '../utils/psspFactory';
+import { arrayBufferToBase64, buildPSSPZip } from '../utils/parsers';
+
+interface FormEditorProps {
+  record: SavedFormRecord;
+  onChange: (updated: SavedFormRecord) => void;
+  onSaveToLibrary: (record: SavedFormRecord) => Promise<void>;
+}
+
+export const FormEditor: React.FC<FormEditorProps> = ({
+  record,
+  onChange,
+  onSaveToLibrary,
+}) => {
+  const templateInputRef = useRef<HTMLInputElement>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(
+    record.dataJson.custom_form_type_widgets[0]?.custom_form_type_widgetsid ?? null
+  );
+  const [rightTab, setRightTab] = useState<'inspector' | 'tags' | 'json'>('inspector');
+  const [savedToast, setSavedToast] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [copiedTag, setCopiedTag] = useState<string | null>(null);
+  const [newMapKey, setNewMapKey] = useState('');
+  const [newMapVal, setNewMapVal] = useState('');
+
+  const { dataJson } = record;
+  const widgets = dataJson.custom_form_type_widgets;
+  const selectedWidget =
+    widgets.find((w) => w.custom_form_type_widgetsid === selectedId) || null;
+  const isPdf = record.templateFileType === 'pdf';
+
+  const currentModule =
+    PSSP_MODULES.find((m) => m.module === record.moduleName) || PSSP_MODULES[2];
+
+  function updateFormMeta(patch: Partial<SavedFormRecord['dataJson']['custom_form_type']>) {
+    onChange({
+      ...record,
+      name: patch.name !== undefined ? patch.name : record.name,
+      updatedAt: new Date().toISOString(),
+      dataJson: {
+        ...dataJson,
+        custom_form_type: {
+          ...dataJson.custom_form_type,
+          ...patch,
+        },
+      },
+    });
+  }
+
+  function updateWidgets(nextWidgets: CustomFormTypeWidget[]) {
+    onChange({
+      ...record,
+      updatedAt: new Date().toISOString(),
+      dataJson: {
+        ...dataJson,
+        custom_form_type_widgets: nextWidgets,
+      },
+    });
+  }
+
+  function updateMappings(nextMappings: CustomFormFieldMapping[]) {
+    onChange({
+      ...record,
+      updatedAt: new Date().toISOString(),
+      dataJson: {
+        ...dataJson,
+        custom_form_field_mappings: nextMappings,
+      },
+    });
+  }
+
+  function handleAddWidget(widgetType = 'zlineedit', label = 'New Field', extra?: Partial<CustomFormTypeWidget>) {
+    const newW = createDefaultWidget({
+      widget: widgetType,
+      label,
+      row_num: widgets.length,
+      col_num: 0,
+      ...extra,
+    });
+    updateWidgets([...widgets, newW]);
+    setSelectedId(newW.custom_form_type_widgetsid);
+    setRightTab('inspector');
+  }
+
+  function handleUpdateSelected(patch: Partial<CustomFormTypeWidget>) {
+    if (!selectedWidget) return;
+    const next = widgets.map((w) =>
+      w.custom_form_type_widgetsid === selectedWidget.custom_form_type_widgetsid
+        ? { ...w, ...patch }
+        : w
+    );
+    updateWidgets(next);
+  }
+
+  function handleMove(idx: number, dir: -1 | 1) {
+    const target = idx + dir;
+    if (target < 0 || target >= widgets.length) return;
+    const copy = [...widgets];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(target, 0, item);
+    updateWidgets(copy.map((w, i) => ({ ...w, row_num: i })));
+  }
+
+  function handleDeleteWidget(id: number) {
+    const next = widgets.filter((w) => w.custom_form_type_widgetsid !== id);
+    updateWidgets(next);
+    if (selectedId === id) {
+      setSelectedId(next[0]?.custom_form_type_widgetsid ?? null);
+    }
+  }
+
+  async function handleSave() {
+    await onSaveToLibrary(record);
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 2000);
+  }
+
+  async function handleExportZip() {
+    setExporting(true);
+    try {
+      const blob = await buildPSSPZip(
+        record.dataJson,
+        record.templateFileName,
+        record.templateBase64,
+        true
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${record.name.replace(/[^a-z0-9_-]+/gi, '_')}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function handleAttachTemplate(file: File) {
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.docx') && !lower.endsWith('.pdf')) return;
+    const base64 = arrayBufferToBase64(await file.arrayBuffer());
+    const ft = lower.endsWith('.pdf') ? 'pdf' : 'docx';
+    onChange({
+      ...record,
+      templateFileName: file.name,
+      templateFileType: ft,
+      templateBase64: base64,
+      updatedAt: new Date().toISOString(),
+      dataJson: {
+        ...dataJson,
+        custom_form_type: {
+          ...dataJson.custom_form_type,
+          filetype: ft,
+          property_desc: file.name.replace(/\.(docx|pdf)$/i, ''),
+          property_subtype: 'attached_doc',
+        },
+      },
+    });
+  }
+
+  // PDF field mapping for selected widget
+  const selectedMapping = selectedWidget
+    ? dataJson.custom_form_field_mappings.find(
+        (m) => m.custom_form_type_widgetsid === selectedWidget.custom_form_type_widgetsid
+      )
+    : undefined;
+
+  function addMappingEntry() {
+    if (!selectedWidget || !newMapKey.trim()) return;
+    const k = newMapKey.trim();
+    const v = newMapVal.trim() || k;
+    const existing = dataJson.custom_form_field_mappings.find(
+      (m) => m.custom_form_type_widgetsid === selectedWidget.custom_form_type_widgetsid
+    );
+    if (existing) {
+      updateMappings(
+        dataJson.custom_form_field_mappings.map((m) =>
+          m.custom_form_type_widgetsid === selectedWidget.custom_form_type_widgetsid
+            ? { ...m, field_tag: selectedWidget.cftw_tag, field_mappings: { ...m.field_mappings, [k]: v } }
+            : m
+        )
+      );
+    } else {
+      updateMappings([
+        ...dataJson.custom_form_field_mappings,
+        {
+          field_tag: selectedWidget.cftw_tag,
+          custom_form_type_widgetsid: selectedWidget.custom_form_type_widgetsid,
+          field_mappings: { [k]: v },
+        },
+      ]);
+    }
+    setNewMapKey('');
+    setNewMapVal('');
+  }
+
+  function removeMappingEntry(keyToRemove: string) {
+    if (!selectedWidget || !selectedMapping) return;
+    const nextMap = { ...selectedMapping.field_mappings };
+    delete nextMap[keyToRemove];
+    updateMappings(
+      dataJson.custom_form_field_mappings.map((m) =>
+        m.custom_form_type_widgetsid === selectedWidget.custom_form_type_widgetsid
+          ? { ...m, field_mappings: nextMap }
+          : m
+      )
+    );
+  }
+
+  function copyFormattedTag(tag: string) {
+    const formatted = isPdf ? tag : `{${tag}}`;
+    navigator.clipboard.writeText(formatted);
+    setCopiedTag(tag);
+    setTimeout(() => setCopiedTag(null), 1500);
+  }
+
+  const pdfBracketWarnings = isPdf
+    ? widgets.filter((w) => /[\[\]{}]/.test(w.cftw_tag))
+    : [];
+
+  return (
+    <div className="space-y-4">
+      {/* Top Form Configuration Bar */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+            <input
+              type="text"
+              value={record.name}
+              onChange={(e) =>
+                updateFormMeta({
+                  name: e.target.value,
+                  tag: sanitizeTag(e.target.value),
+                })
+              }
+              className="text-lg font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none px-1 py-0.5 min-w-[220px]"
+            />
+            <select
+              value={record.kind}
+              onChange={(e) =>
+                onChange({ ...record, kind: e.target.value as FormKind, updatedAt: new Date().toISOString() })
+              }
+              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50"
+            >
+              <option value="custom_form">Custom Form</option>
+              <option value="custom_module">Custom Module</option>
+            </select>
+            <span className="text-xs text-slate-400 font-mono">
+              schema_v{dataJson.schema_version}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              ref={templateInputRef}
+              type="file"
+              accept=".docx,.pdf"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleAttachTemplate(f);
+                e.target.value = '';
+              }}
+            />
+            <button
+              onClick={() => templateInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {record.templateFileName ? `Template: ${record.templateFileName}` : 'Attach .docx / .pdf'}
+            </button>
+
+            <button
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800"
+            >
+              {savedToast ? <Check className="w-4 h-4 text-emerald-600" /> : <Save className="w-4 h-4" />}
+              {savedToast ? 'Saved!' : 'Save to Library'}
+            </button>
+
+            <button
+              onClick={handleExportZip}
+              disabled={exporting}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+            >
+              <Download className="w-4 h-4" />
+              {exporting ? 'Packaging...' : 'Export PSSP .zip'}
+            </button>
+          </div>
+        </div>
+
+        {/* Module / Record Type / Layout / Open Mode row */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-slate-100 text-xs">
+          <div>
+            <label className="block text-slate-500 mb-1">Module</label>
+            <select
+              value={record.moduleName}
+              onChange={(e) => {
+                const mod = PSSP_MODULES.find((m) => m.module === e.target.value);
+                if (!mod) return;
+                const ft = mod.formTypes[0];
+                onChange({
+                  ...record,
+                  moduleName: mod.module,
+                  formTypeLabel: ft.label,
+                  updatedAt: new Date().toISOString(),
+                  dataJson: {
+                    ...dataJson,
+                    custom_form_type: {
+                      ...dataJson.custom_form_type,
+                      record_type: ft.record_type,
+                      parenttable: ft.parenttable,
+                    },
+                  },
+                });
+              }}
+              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+            >
+              {PSSP_MODULES.map((m) => (
+                <option key={m.module} value={m.module}>
+                  {m.module}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-slate-500 mb-1">Form Type</label>
+            <select
+              value={dataJson.custom_form_type.record_type}
+              onChange={(e) => {
+                const ft = currentModule.formTypes.find((f) => f.record_type === e.target.value);
+                if (!ft) return;
+                onChange({
+                  ...record,
+                  formTypeLabel: ft.label,
+                  updatedAt: new Date().toISOString(),
+                  dataJson: {
+                    ...dataJson,
+                    custom_form_type: {
+                      ...dataJson.custom_form_type,
+                      record_type: ft.record_type,
+                      parenttable: ft.parenttable,
+                    },
+                  },
+                });
+              }}
+              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+            >
+              {currentModule.formTypes.map((ft) => (
+                <option key={ft.record_type} value={ft.record_type}>
+                  {ft.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-slate-500 mb-1">Layout</label>
+            <select
+              value={dataJson.custom_form_type.layout}
+              onChange={(e) => updateFormMeta({ layout: e.target.value as FormLayout })}
+              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+            >
+              <option value="row">Rows</option>
+              <option value="column">Columns</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-slate-500 mb-1">Open Mode</label>
+            <select
+              value={dataJson.custom_form_type.edit_by_default ? 'edit' : 'view'}
+              onChange={(e) => updateFormMeta({ edit_by_default: e.target.value === 'edit' })}
+              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+            >
+              <option value="view">View (Print Preview)</option>
+              <option value="edit">Edit Mode</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-slate-500 mb-1">Template Tag Syntax</label>
+            <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono flex items-center gap-1.5">
+              {isPdf ? (
+                <>
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-rose-600" /> PDF: tag (no brackets)
+                </>
+              ) : (
+                <>
+                  <FileText className="w-3.5 h-3.5 text-blue-600" /> Word: {'{tag}'}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {pdfBracketWarnings.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-xl text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>PDF Tag Rule:</strong> {pdfBracketWarnings.length} field(s) contain brackets in their tag. Public Safety Suite Pro cannot read brackets in PDF templates.
+          </span>
+        </div>
+      )}
+
+      {/* Main 2-column Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left: Field List */}
+        <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+            <div className="font-semibold text-sm text-slate-800">
+              Form Fields & Data Items ({widgets.length})
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleAddWidget('zlineedit', `Field ${widgets.length + 1}`)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Field
+              </button>
+              <button
+                onClick={() =>
+                  handleAddWidget('zlabel', 'Case Number', {
+                    cftw_tag: 'case_number',
+                    additional_widget_info: 'cases.case_number',
+                  })
+                }
+                className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium rounded-lg"
+              >
+                <Database className="w-3.5 h-3.5" /> Add Data Item
+              </button>
+            </div>
+          </div>
+
+          {widgets.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">
+              No fields yet. Click <strong>Add Field</strong> or <strong>Add Data Item</strong> to start building your form.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
+              {widgets.map((w, idx) => {
+                const isSelected = w.custom_form_type_widgetsid === selectedId;
+                const wDef = PSSP_WIDGETS.find((x) => x.widget === w.widget);
+                return (
+                  <div
+                    key={w.custom_form_type_widgetsid}
+                    onClick={() => setSelectedId(w.custom_form_type_widgetsid)}
+                    className={`px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition ${
+                      isSelected ? 'bg-blue-50/70 border-l-4 border-l-blue-600' : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-sm text-slate-900 truncate">
+                          {w.label || '(Untitled)'}
+                        </span>
+                        {w.required && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
+                            Required
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                          {wDef?.label || w.widget}
+                        </span>
+                        <code className="text-[11px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
+                          {isPdf ? w.cftw_tag : `{${w.cftw_tag}}`}
+                        </code>
+                        <span className="text-slate-400">
+                          R{w.row_num} C{w.col_num}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={() => handleMove(idx, -1)}
+                        disabled={idx === 0}
+                        className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                        title="Move Up"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleMove(idx, 1)}
+                        disabled={idx === widgets.length - 1}
+                        className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                        title="Move Down"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteWidget(w.custom_form_type_widgetsid)}
+                        className="p-1 text-slate-400 hover:text-red-600"
+                        title="Remove Field"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Inspector / Tags / JSON */}
+        <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="flex border-b border-slate-200 bg-slate-50/70 text-xs font-medium">
+            <button
+              onClick={() => setRightTab('inspector')}
+              className={`flex-1 py-2.5 text-center border-b-2 transition ${
+                rightTab === 'inspector'
+                  ? 'border-blue-600 text-blue-700 bg-white'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Field Inspector
+            </button>
+            <button
+              onClick={() => setRightTab('tags')}
+              className={`flex-1 py-2.5 text-center border-b-2 transition inline-flex items-center justify-center gap-1 ${
+                rightTab === 'tags'
+                  ? 'border-blue-600 text-blue-700 bg-white'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Tags className="w-3.5 h-3.5" /> Available Tags
+            </button>
+            <button
+              onClick={() => setRightTab('json')}
+              className={`flex-1 py-2.5 text-center border-b-2 transition inline-flex items-center justify-center gap-1 ${
+                rightTab === 'json'
+                  ? 'border-blue-600 text-blue-700 bg-white'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Code2 className="w-3.5 h-3.5" /> data.json
+            </button>
+          </div>
+
+          <div className="p-4 max-h-[640px] overflow-y-auto">
+            {rightTab === 'inspector' && (
+              <>
+                {!selectedWidget ? (
+                  <div className="text-sm text-slate-500 py-8 text-center">
+                    Select a field on the left to configure its PSSP properties and tag mapping.
+                  </div>
+                ) : (
+                  <div className="space-y-4 text-xs">
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Field Label</label>
+                      <input
+                        type="text"
+                        value={selectedWidget.label}
+                        onChange={(e) => handleUpdateSelected({ label: e.target.value })}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">
+                          Field Tag ({isPdf ? 'no brackets' : 'used as {tag}'})
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedWidget.cftw_tag}
+                          onChange={(e) =>
+                            handleUpdateSelected({
+                              cftw_tag: isPdf ? e.target.value.replace(/[\[\]{}]/g, '') : e.target.value,
+                            })
+                          }
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">Label Position</label>
+                        <select
+                          value={selectedWidget.label_position}
+                          onChange={(e) =>
+                            handleUpdateSelected({ label_position: e.target.value as LabelPosition })
+                          }
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm"
+                        >
+                          <option value="above">Above</option>
+                          <option value="beside">Beside</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">PSSP Widget Type</label>
+                      <select
+                        value={selectedWidget.widget}
+                        onChange={(e) => {
+                          const def = PSSP_WIDGETS.find((x) => x.widget === e.target.value);
+                          handleUpdateSelected({
+                            widget: e.target.value,
+                            additional_widget_info: def?.defaultAdditionalInfo ?? selectedWidget.additional_widget_info,
+                            widget_subtype: def?.defaultSubtype ?? null,
+                          });
+                        }}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm"
+                      >
+                        {PSSP_WIDGETS.map((w) => (
+                          <option key={w.widget} value={w.widget}>
+                            [{w.category}] {w.label} ({w.widget})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {selectedWidget.widget === 'zlabel' && (
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">
+                          System Data Item Path
+                        </label>
+                        <select
+                          value={selectedWidget.additional_widget_info || ''}
+                          onChange={(e) => handleUpdateSelected({ additional_widget_info: e.target.value })}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-xs mb-1.5"
+                        >
+                          <option value="">-- Pick common data item --</option>
+                          {COMMON_DATA_ITEMS.map((di) => (
+                            <option key={di.path} value={di.path}>
+                              [{di.module}] {di.label} ({di.path})
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          value={selectedWidget.additional_widget_info || ''}
+                          onChange={(e) => handleUpdateSelected({ additional_widget_info: e.target.value })}
+                          placeholder="cases.case_cfs.casesid.incident_addressesid.fulladdress"
+                          className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-xs"
+                        />
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">Row #</label>
+                        <input
+                          type="number"
+                          value={selectedWidget.row_num}
+                          onChange={(e) => handleUpdateSelected({ row_num: Number(e.target.value) })}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">Col #</label>
+                        <input
+                          type="number"
+                          value={selectedWidget.col_num}
+                          onChange={(e) => handleUpdateSelected({ col_num: Number(e.target.value) })}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">Printing Behavior</label>
+                        <select
+                          value={selectedWidget.printing_behaviors}
+                          onChange={(e) =>
+                            handleUpdateSelected({
+                              printing_behaviors: e.target.value as PrintingBehavior,
+                            })
+                          }
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded-lg bg-white"
+                        >
+                          <option value="print_desc">Print Desc</option>
+                          <option value="pdf_field_map">PDF Field Map</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedWidget.required}
+                        onChange={(e) => handleUpdateSelected({ required: e.target.checked })}
+                        className="rounded border-slate-300"
+                      />
+                      <span className="font-medium text-slate-700">Required Field</span>
+                    </label>
+
+                    {/* PDF Field Mappings (Dropdown -> Checkbox) */}
+                    {(selectedWidget.printing_behaviors === 'pdf_field_map' ||
+                      selectedWidget.widget === 'cbocustom' ||
+                      selectedWidget.widget === 'cbostandard') && (
+                      <div className="pt-3 border-t border-slate-200 space-y-2">
+                        <div className="font-semibold text-slate-800">
+                          PDF Field Mappings / Dropdown Options
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Map dropdown values to PDF checkbox field names (saved in{' '}
+                          <code>custom_form_field_mappings</code>).
+                        </p>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={newMapKey}
+                            onChange={(e) => setNewMapKey(e.target.value)}
+                            placeholder="Dropdown value"
+                            className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={newMapVal}
+                            onChange={(e) => setNewMapVal(e.target.value)}
+                            placeholder="PDF field tag"
+                            className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg font-mono"
+                          />
+                          <button
+                            onClick={addMappingEntry}
+                            className="px-3 py-1.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700"
+                          >
+                            Add
+                          </button>
+                        </div>
+                        {selectedMapping && Object.keys(selectedMapping.field_mappings).length > 0 && (
+                          <div className="space-y-1 max-h-40 overflow-y-auto pt-1">
+                            {Object.entries(selectedMapping.field_mappings).map(([k, v]) => (
+                              <div
+                                key={k}
+                                className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded border border-slate-200"
+                              >
+                                <span className="truncate">
+                                  <strong>{k}</strong> → <code className="text-blue-700">{v}</code>
+                                </span>
+                                <button
+                                  onClick={() => removeMappingEntry(k)}
+                                  className="text-slate-400 hover:text-red-600 ml-2"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {rightTab === 'tags' && (
+              <div className="space-y-2 text-xs">
+                <p className="text-slate-500 mb-3">
+                  Click any tag to copy it in the correct format for your{' '}
+                  <strong>{isPdf ? 'PDF (no brackets)' : 'Word ({tag})'}</strong> template.
+                </p>
+                {widgets.map((w) => (
+                  <div
+                    key={w.custom_form_type_widgetsid}
+                    onClick={() => copyFormattedTag(w.cftw_tag)}
+                    className="flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 hover:bg-blue-50 cursor-pointer"
+                  >
+                    <span className="text-slate-700 truncate">{w.label}</span>
+                    <span className="inline-flex items-center gap-1.5 font-mono text-blue-700">
+                      {isPdf ? w.cftw_tag : `{${w.cftw_tag}}`}
+                      {copiedTag === w.cftw_tag ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-slate-400" />
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {rightTab === 'json' && (
+              <pre className="text-[11px] font-mono bg-slate-900 text-slate-100 p-3 rounded-lg overflow-x-auto max-h-[560px]">
+                {JSON.stringify(dataJson, null, 2)}
+              </pre>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

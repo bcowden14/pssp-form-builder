@@ -1,0 +1,340 @@
+import JSZip from 'jszip';
+import { PDFDocument, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFTextField } from 'pdf-lib';
+import type {
+  CustomFormTypeWidget,
+  ExtractedFieldSuggestion,
+  PSSPDataJson,
+  TemplateFileType,
+} from '../types/pssp';
+import { sanitizeTag } from '../data/psspCatalog';
+
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+export function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Parse an existing PSSP .zip export containing data.json and an optional .docx or .pdf template.
+ */
+export async function parsePSSPZip(file: File): Promise<{
+  dataJson: PSSPDataJson;
+  templateFileName: string | null;
+  templateFileType: TemplateFileType;
+  templateBase64: string | null;
+}> {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const dataFile = zip.file('data.json');
+  if (!dataFile) {
+    throw new Error('This ZIP archive does not contain a data.json file.');
+  }
+  const dataJson = JSON.parse(await dataFile.async('string')) as PSSPDataJson;
+
+  let templateFileName: string | null = null;
+  let templateFileType: TemplateFileType = null;
+  let templateBase64: string | null = null;
+
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (entry.dir || name === 'data.json') continue;
+    const lower = name.toLowerCase();
+    if (lower.endsWith('.docx')) {
+      templateFileName = name;
+      templateFileType = 'docx';
+      const buf = await entry.async('arraybuffer');
+      templateBase64 = arrayBufferToBase64(buf);
+      break;
+    }
+    if (lower.endsWith('.pdf')) {
+      templateFileName = name;
+      templateFileType = 'pdf';
+      const buf = await entry.async('arraybuffer');
+      templateBase64 = arrayBufferToBase64(buf);
+      break;
+    }
+  }
+
+  return { dataJson, templateFileName, templateFileType, templateBase64 };
+}
+
+/**
+ * Guess the best PSSP widget type from a field label.
+ */
+export function inferWidgetFromLabel(label: string): string {
+  const l = label.toLowerCase();
+  if (/\b(signature|signed by)\b/.test(l)) return 'signaturewidget';
+  if (/\b(date\s*(&|and|\/)?\s*time|datetime|notified)\b/.test(l)) return 'zdatetimeedit';
+  if (/\b(date|dob|birth\s*date)\b/.test(l)) return 'zdateedit';
+  if (/\b(officer|supervisor|pilot|observer|deputy|detective|sergeant|personnel)\b/.test(l)) return 'cbopersonnel';
+  if (/\b(address|location|street)\b/.test(l)) return 'zaddresswidget';
+  if (/\b(narrative|comments|remarks|description|summary|notes|details)\b/.test(l)) return 'ztextedit';
+  if (/\b(amount|cost|value|fee|fine|bond|dollar|\$)\b/.test(l)) return 'zmoneyedit';
+  if (/\b(count|number of|rounds|quantity|qty|age)\b/.test(l)) return 'zspinbox';
+  if (/\b(defendant|suspect|victim|witness|complainant|name)\b/.test(l)) return 'znamewidgetpersonbusiness';
+  if (/\b(case\s*#|case\s*number|incident\s*#|cfs\s*#)\b/.test(l)) return 'zlabel';
+  if (/\b(yes\/no|located|damage|arrested|injured|weapon)\b/.test(l)) return 'yesnocbo';
+  return 'zlineedit';
+}
+
+/**
+ * Parse a .docx Word document to extract existing {tag} placeholders and detect untagged "Label:" fields.
+ */
+export async function parseDocxTemplate(file: File): Promise<{
+  base64: string;
+  existingTags: string[];
+  suggestedFields: ExtractedFieldSuggestion[];
+  plainTextPreview: string;
+}> {
+  const buf = await file.arrayBuffer();
+  const base64 = arrayBufferToBase64(buf);
+  const zip = await JSZip.loadAsync(buf);
+  const docXmlFile = zip.file('word/document.xml');
+  if (!docXmlFile) {
+    throw new Error('Invalid .docx file: missing word/document.xml');
+  }
+  const xml = await docXmlFile.async('string');
+
+  // Extract paragraph text cleanly
+  const paragraphs: string[] = [];
+  const pMatches = xml.match(/<w:p[\s>][\s\S]*?<\/w:p>/g) || [];
+  for (const p of pMatches) {
+    const texts = Array.from(p.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)).map((m) => m[1]);
+    const joined = texts.join('').trim();
+    if (joined) paragraphs.push(joined);
+  }
+
+  const plainTextPreview = paragraphs.join('\n');
+
+  // Find existing {tag} placeholders
+  const existingTags: string[] = [];
+  const tagRegex = /\{([^{}]+)\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = tagRegex.exec(plainTextPreview)) !== null) {
+    const tag = m[1].trim();
+    if (tag && !existingTags.includes(tag)) existingTags.push(tag);
+  }
+
+  const suggestedFields: ExtractedFieldSuggestion[] = [];
+  const seenTags = new Set<string>();
+
+  for (const line of paragraphs) {
+    // Pattern 1: "Label: {tag}"
+    const taggedMatch = line.match(/^([^:]{2,60}):\s*\{([^{}]+)\}/);
+    if (taggedMatch) {
+      const label = taggedMatch[1].trim();
+      const tag = taggedMatch[2].trim();
+      if (!seenTags.has(tag)) {
+        seenTags.add(tag);
+        suggestedFields.push({
+          label,
+          cftw_tag: tag,
+          widget: inferWidgetFromLabel(label),
+          required: false,
+          label_position: 'beside',
+        });
+      }
+      continue;
+    }
+
+    // Pattern 2: "Label:" or "Label: _____" (untagged field ready for injection)
+    const labelMatches = Array.from(line.matchAll(/([A-Za-z][A-Za-z0-9 /#&()-]{1,45}):(?:\s*_+\s*|\s*$|\s{2,})/g));
+    for (const lm of labelMatches) {
+      const label = lm[1].trim();
+      if (label.length < 2) continue;
+      let tag = sanitizeTag(label);
+      let suffix = 2;
+      while (seenTags.has(tag)) {
+        tag = `${sanitizeTag(label)}_${suffix++}`;
+      }
+      seenTags.add(tag);
+      suggestedFields.push({
+        label,
+        cftw_tag: tag,
+        widget: inferWidgetFromLabel(label),
+        required: false,
+        label_position: 'beside',
+      });
+    }
+  }
+
+  // Add any remaining existing tags not matched by Label: {tag}
+  for (const tag of existingTags) {
+    if (!seenTags.has(tag)) {
+      seenTags.add(tag);
+      suggestedFields.push({
+        label: tag.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        cftw_tag: tag,
+        widget: inferWidgetFromLabel(tag),
+        required: false,
+        label_position: 'above',
+      });
+    }
+  }
+
+  return { base64, existingTags, suggestedFields, plainTextPreview };
+}
+
+/**
+ * Inject {cftw_tag} placeholders into an uploaded .docx template next to matching field labels.
+ */
+export async function injectDocxTags(
+  docxBase64: string,
+  widgets: CustomFormTypeWidget[]
+): Promise<{ updatedBase64: string; injectedCount: number }> {
+  const zip = await JSZip.loadAsync(base64ToUint8Array(docxBase64));
+  const docXmlFile = zip.file('word/document.xml');
+  if (!docXmlFile) {
+    return { updatedBase64: docxBase64, injectedCount: 0 };
+  }
+
+  let xml = await docXmlFile.async('string');
+  let injectedCount = 0;
+
+  for (const w of widgets) {
+    if (!w.cftw_tag || !w.label || w.widget === 'header') continue;
+    const tagPlaceholder = `{${w.cftw_tag}}`;
+    if (xml.includes(tagPlaceholder)) {
+      injectedCount += 1;
+      continue;
+    }
+
+    // Try to find the label followed by colon inside <w:t> and append " {tag}"
+    const escapedLabel = w.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(<w:t[^>]*>[^<]*${escapedLabel}\\s*:?)(</w:t>)`, 'i');
+    if (regex.test(xml)) {
+      xml = xml.replace(regex, `$1 ${tagPlaceholder}$2`);
+      injectedCount += 1;
+    }
+  }
+
+  zip.file('word/document.xml', xml);
+  const outBuf = await zip.generateAsync({ type: 'arraybuffer' });
+  return { updatedBase64: arrayBufferToBase64(outBuf), injectedCount };
+}
+
+/**
+ * Parse a PDF file to detect whether it is a fillable AcroForm PDF or a flat/scanned PDF.
+ */
+export async function parsePdfTemplate(file: File): Promise<{
+  base64: string;
+  pageCount: number;
+  isFillable: boolean;
+  suggestedFields: ExtractedFieldSuggestion[];
+}> {
+  const buf = await file.arrayBuffer();
+  const base64 = arrayBufferToBase64(buf);
+  const pdfDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
+  const pageCount = pdfDoc.getPageCount();
+  const form = pdfDoc.getForm();
+  const fields = form.getFields();
+
+  const suggestedFields: ExtractedFieldSuggestion[] = [];
+  const seenTags = new Set<string>();
+
+  for (const field of fields) {
+    const rawName = field.getName();
+    let tag = sanitizeTag(rawName, true);
+    let suffix = 2;
+    while (seenTags.has(tag)) {
+      tag = `${sanitizeTag(rawName, true)}_${suffix++}`;
+    }
+    seenTags.add(tag);
+
+    const label = rawName
+      .replace(/[_-]+/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .trim();
+
+    let widget = inferWidgetFromLabel(label);
+    let dropdownOptions: string[] | undefined;
+
+    if (field instanceof PDFCheckBox) {
+      widget = 'yesnochk';
+    } else if (field instanceof PDFDropdown) {
+      widget = 'cbocustom';
+      dropdownOptions = field.getOptions();
+    } else if (field instanceof PDFRadioGroup) {
+      widget = 'cbocustom';
+      dropdownOptions = field.getOptions();
+    } else if (field instanceof PDFTextField) {
+      if (field.isMultiline()) widget = 'ztextedit';
+    }
+
+    suggestedFields.push({
+      label: label || rawName,
+      cftw_tag: tag,
+      widget,
+      required: false,
+      label_position: 'above',
+      dropdownOptions,
+      sourcePdfFieldName: rawName,
+    });
+  }
+
+  return {
+    base64,
+    pageCount,
+    isFillable: fields.length > 0,
+    suggestedFields,
+  };
+}
+
+/**
+ * Package data.json + optional template (.docx or .pdf) into a PSSP import-ready .zip Blob.
+ */
+export async function buildPSSPZip(
+  dataJson: PSSPDataJson,
+  templateFileName: string | null,
+  templateBase64: string | null,
+  autoInjectDocxTags = true
+): Promise<Blob> {
+  const zip = new JSZip();
+
+  let finalTemplateBase64 = templateBase64;
+  if (
+    autoInjectDocxTags &&
+    templateFileName &&
+    templateBase64 &&
+    templateFileName.toLowerCase().endsWith('.docx')
+  ) {
+    const injected = await injectDocxTags(templateBase64, dataJson.custom_form_type_widgets);
+    finalTemplateBase64 = injected.updatedBase64;
+  }
+
+  const normalizedData: PSSPDataJson = {
+    ...dataJson,
+    custom_form_type: {
+      ...dataJson.custom_form_type,
+      filetype: templateFileName
+        ? templateFileName.toLowerCase().endsWith('.pdf')
+          ? 'pdf'
+          : 'docx'
+        : dataJson.custom_form_type.filetype,
+      property_desc: templateFileName
+        ? templateFileName.replace(/\.(docx|pdf)$/i, '')
+        : dataJson.custom_form_type.property_desc,
+      property_subtype: templateFileName ? 'attached_doc' : dataJson.custom_form_type.property_subtype,
+    },
+  };
+
+  zip.file('data.json', JSON.stringify(normalizedData, null, 2));
+
+  if (templateFileName && finalTemplateBase64) {
+    zip.file(templateFileName, base64ToUint8Array(finalTemplateBase64));
+  }
+
+  return zip.generateAsync({ type: 'blob' });
+}

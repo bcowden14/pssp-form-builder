@@ -281,9 +281,24 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             />
             <select
               value={record.kind}
-              onChange={(e) =>
-                onChange({ ...record, kind: e.target.value as FormKind, updatedAt: new Date().toISOString() })
-              }
+              onChange={(e) => {
+                const nextKind = e.target.value as FormKind;
+                const isMod = nextKind === 'custom_module';
+                onChange({
+                  ...record,
+                  kind: nextKind,
+                  updatedAt: new Date().toISOString(),
+                  dataJson: {
+                    ...dataJson,
+                    custom_form_type: {
+                      ...dataJson.custom_form_type,
+                      record_type: isMod ? 'custom_modules' : currentModule.formTypes[0].record_type,
+                      parenttable: isMod ? 'custom_modules' : currentModule.formTypes[0].parenttable,
+                      edit_by_default: isMod ? true : dataJson.custom_form_type.edit_by_default,
+                    },
+                  },
+                });
+              }}
               className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50"
             >
               <option value="custom_form">Custom Form</option>
@@ -713,7 +728,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                       <div>
                         <label className="block font-medium text-slate-700 mb-1">Printing Behavior</label>
                         <select
-                          value={selectedWidget.printing_behaviors}
+                          value={selectedWidget.printing_behaviors ?? 'print_desc'}
                           onChange={(e) =>
                             handleUpdateSelected({
                               printing_behaviors: e.target.value as PrintingBehavior,

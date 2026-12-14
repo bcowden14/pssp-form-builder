@@ -1,8 +1,8 @@
 export type FormKind = 'custom_form' | 'custom_module';
 export type FormLayout = 'row' | 'column';
 export type LabelPosition = 'above' | 'beside';
-export type PrintingBehavior = 'print_desc' | 'pdf_field_map';
-export type TemplateFileType = 'docx' | 'pdf' | null;
+export type PrintingBehavior = 'print_desc' | 'pdf_field_map' | null;
+export type TemplateFileType = 'docx' | 'doc' | 'pdf' | null;
 
 export interface CustomFormType {
   record_type: string;
@@ -40,8 +40,8 @@ export interface CustomFormTypeWidget {
   bold_label: number;
   widget_subtype: string | null;
   seq_prefix_other: string | null;
-  seq_number: number;
-  seq_number_of_digits: number;
+  seq_number: number | null;
+  seq_number_of_digits: number | null;
   sys_record_sequencesid: number | null;
   description: string | null;
   number_format: string | null;
@@ -50,15 +50,15 @@ export interface CustomFormTypeWidget {
   share_sub_sequences: boolean | null;
   fill_holes: boolean | null;
   is_user_visible: boolean | null;
-  retain_value: boolean;
+  retain_value: boolean | null;
   default_value: string | null;
   system_managed: boolean;
-  system_managed_description: string;
+  system_managed_description: string | null;
   display_on_screen: boolean;
   display_on_printout: boolean;
   printing_behaviors: PrintingBehavior;
   custom_form_type_widgetsid: number;
-  char_limit: number;
+  char_limit: number | null;
 }
 
 export interface CustomFormFieldMapping {
@@ -68,7 +68,7 @@ export interface CustomFormFieldMapping {
 }
 
 export interface PSSPDataJson {
-  schema_version: number;
+  schema_version: string;
   custom_form_type: CustomFormType;
   custom_form_type_widgets: CustomFormTypeWidget[];
   custom_form_field_mappings: CustomFormFieldMapping[];

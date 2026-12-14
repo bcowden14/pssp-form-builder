@@ -68,7 +68,7 @@ export const PSSP_MODULES: PSSPModuleDefinition[] = [
       { label: 'Bond Payments', record_type: 'bond_payments', parenttable: 'bond_payments' },
       { label: 'Bond Payments Receipt', record_type: 'bond_payments_receipt', parenttable: 'bond_payments', isReceipt: true },
       { label: 'Inmate Class', record_type: 'inmate_class', parenttable: 'inmate_class' },
-      { label: 'Inmate', record_type: 'inmate', parenttable: 'inmate' },
+      { label: 'Inmate (Jail Stay)', record_type: 'jail_stays', parenttable: 'jail_stays' },
       { label: 'Inmate Disciplinary Actions', record_type: 'inmate_disciplinary', parenttable: 'inmate_disciplinary' },
       { label: 'Inmate Transportation', record_type: 'inmate_transportation', parenttable: 'inmate_transportation' },
       { label: 'Inmate Work Shift', record_type: 'inmate_work_shift', parenttable: 'inmate_work_shift' },

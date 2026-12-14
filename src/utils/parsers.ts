@@ -57,6 +57,13 @@ export async function parsePSSPZip(file: File): Promise<{
       templateBase64 = arrayBufferToBase64(buf);
       break;
     }
+    if (lower.endsWith('.doc')) {
+      templateFileName = name;
+      templateFileType = 'doc';
+      const buf = await entry.async('arraybuffer');
+      templateBase64 = arrayBufferToBase64(buf);
+      break;
+    }
     if (lower.endsWith('.pdf')) {
       templateFileName = name;
       templateFileType = 'pdf';
@@ -310,75 +317,102 @@ export async function buildPSSPZip(
     (w) => w.cftw_tag === 'form_title' || w.row_num === -1
   );
 
+  const formTypeId = dataJson.custom_form_type_widgets[0]?.custom_form_typesid ?? 1000;
+
+  const formTitleWidget: CustomFormTypeWidget = {
+    custom_form_typesid: formTypeId,
+    widget: 'zlineedit',
+    cbo_name: null,
+    cbo_item_name: null,
+    additional_widget_info: null,
+    label: 'Form Title',
+    label_position: 'beside',
+    cftw_tag: 'form_title',
+    persist: false,
+    required: false,
+    cftwt_tag: null,
+    row_num: -1,
+    col_num: 0,
+    has_involvement: false,
+    bold_label: 4,
+    widget_subtype: null,
+    seq_prefix_other: null,
+    seq_number: null,
+    seq_number_of_digits: null,
+    sys_record_sequencesid: null,
+    description: null,
+    number_format: null,
+    sequence_time_span: null,
+    minimum_sequence_number: null,
+    share_sub_sequences: null,
+    fill_holes: null,
+    is_user_visible: null,
+    retain_value: null,
+    default_value: null,
+    system_managed: false,
+    system_managed_description: null,
+    display_on_screen: false,
+    display_on_printout: false,
+    printing_behaviors: null,
+    custom_form_type_widgetsid: 99999,
+    char_limit: null,
+  };
+
   const widgetsWithFormTitle = hasFormTitle
     ? dataJson.custom_form_type_widgets
-    : [
-        ...dataJson.custom_form_type_widgets,
-        {
-          custom_form_typesid: dataJson.custom_form_type_widgets[0]?.custom_form_typesid ?? 1000,
-          widget: 'zlineedit',
-          cbo_name: null,
-          cbo_item_name: null,
-          additional_widget_info: null,
-          label: 'Form Title',
-          label_position: 'above' as const,
-          cftw_tag: 'form_title',
-          persist: false,
-          required: false,
-          cftwt_tag: null,
-          row_num: -1,
-          col_num: 0,
-          has_involvement: false,
-          bold_label: 4,
-          widget_subtype: null,
-          seq_prefix_other: null,
-          seq_number: 0,
-          seq_number_of_digits: 0,
-          sys_record_sequencesid: null,
-          description: null,
-          number_format: null,
-          sequence_time_span: null,
-          minimum_sequence_number: null,
-          share_sub_sequences: null,
-          fill_holes: null,
-          is_user_visible: null,
-          retain_value: false,
-          default_value: null,
-          system_managed: false,
-          system_managed_description: null as unknown as string,
-          display_on_screen: false,
-          display_on_printout: false,
-          printing_behaviors: 'print_desc' as const,
-          custom_form_type_widgetsid: 99999,
-          char_limit: 0,
-        },
-      ];
+    : [formTitleWidget, ...dataJson.custom_form_type_widgets];
+
+  const isCustomModule = dataJson.custom_form_type.record_type === 'custom_modules';
+  const rawTag = dataJson.custom_form_type.tag || 'custom_form';
+  const finalTag = isCustomModule && !rawTag.startsWith('_custom_') ? `_custom_${rawTag}` : rawTag;
+
+  let logscreenDef = dataJson.custom_form_type.logscreen_definition;
+  if (isCustomModule && !logscreenDef) {
+    const fieldXml = widgetsWithFormTitle
+      .filter((w) => w.row_num >= 0)
+      .slice(0, 6)
+      .map(
+        (w, i) =>
+          `\t\t<field h="10" id="${finalTag}.${w.cftw_tag}" interfaces_name="${w.label.replace(/[^A-Za-z0-9]+/g, '_')}" w="10" x="${i}" y="0"/>`
+      )
+      .join('\n');
+    logscreenDef = `<?xml version="1.0" ?>\n<zreport chart_type="" font_size="8.0" hide_individual_records="False" link_column="None" orientation="landscape" page_break="None" row_spacing="0" show_filters="True" type="list">\n\t<fields>\n${fieldXml}\n\t</fields>\n\t<labels/>\n\t<user_defined_fields/>\n\t<groups/>\n\t<sorts/>\n\t<aggregate_fields/>\n\t<aggregate_labels/>\n\t<charted_value_field/>\n\t<filter>\n\t\t<And/>\n\t</filter>\n</zreport>\n`;
+  }
+
+  const detectedFileType: TemplateFileType = templateFileName
+    ? templateFileName.toLowerCase().endsWith('.pdf')
+      ? 'pdf'
+      : templateFileName.toLowerCase().endsWith('.doc')
+        ? 'doc'
+        : 'docx'
+    : dataJson.custom_form_type.filetype;
 
   const normalizedData: PSSPDataJson = {
-    ...dataJson,
+    schema_version: String(dataJson.schema_version || '219'),
     custom_form_type: {
       ...dataJson.custom_form_type,
+      tag: finalTag,
+      parenttable: isCustomModule ? 'custom_modules' : dataJson.custom_form_type.parenttable,
+      logscreen_definition: logscreenDef,
       propertyid:
         dataJson.custom_form_type.propertyid ??
         (templateFileName ? 100001 : null),
-      filetype: templateFileName
-        ? templateFileName.toLowerCase().endsWith('.pdf')
-          ? 'pdf'
-          : 'docx'
-        : dataJson.custom_form_type.filetype,
+      filetype: detectedFileType,
       property_desc: templateFileName
-        ? templateFileName.replace(/\.(docx|pdf)$/i, '')
+        ? templateFileName.replace(/\.(docx|doc|pdf)$/i, '')
         : dataJson.custom_form_type.property_desc,
       property_subtype: templateFileName ? 'attached_doc' : dataJson.custom_form_type.property_subtype,
     },
     custom_form_type_widgets: widgetsWithFormTitle,
+    custom_form_field_mappings: dataJson.custom_form_field_mappings || [],
   };
 
-  zip.file('data.json', JSON.stringify(normalizedData, null, 2));
+  // All 18 reference PSSP exports use compact single-line JSON and STORE compression
+  zip.file('data.json', JSON.stringify(normalizedData));
 
   if (templateFileName && finalTemplateBase64) {
     zip.file(templateFileName, base64ToUint8Array(finalTemplateBase64));
   }
 
-  return zip.generateAsync({ type: 'blob' });
+  return zip.generateAsync({ type: 'blob', compression: 'STORE' });
 }

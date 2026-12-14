@@ -103,7 +103,7 @@ export function createEmptyDataJson(
   filetype: TemplateFileType = null
 ): PSSPDataJson {
   return {
-    schema_version: 219,
+    schema_version: '219',
     custom_form_type: createDefaultFormType({
       name,
       tag: sanitizeTag(name),

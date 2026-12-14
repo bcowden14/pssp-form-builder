@@ -54,7 +54,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       record.dataJson,
       record.templateFileName,
       record.templateBase64,
-      true
+      true,
+      record.templateSubtagBindings,
+      record.fieldBoxes
     );
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

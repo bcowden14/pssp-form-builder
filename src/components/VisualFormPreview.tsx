@@ -1,0 +1,334 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
+  ZoomOut,
+  PlusSquare,
+  Move,
+  FileText,
+  FileSpreadsheet,
+} from 'lucide-react';
+import type { CustomFormTypeWidget, FieldOverlayBox, SavedFormRecord } from '../types/pssp';
+import { base64ToUint8Array } from '../utils/parsers';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+interface VisualFormPreviewProps {
+  record: SavedFormRecord;
+  selectedWidgetId: number | null;
+  onSelectWidget: (widgetId: number) => void;
+  onUpdateBoxes: (boxes: FieldOverlayBox[]) => void;
+  onAddFieldOnCanvas: (pageIndex: number) => void;
+}
+
+type DragMode = 'move' | 'resize';
+
+interface DragState {
+  widgetId: number;
+  mode: DragMode;
+  startClientX: number;
+  startClientY: number;
+  origBox: FieldOverlayBox;
+  containerW: number;
+  containerH: number;
+}
+
+export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
+  record,
+  selectedWidgetId,
+  onSelectWidget,
+  onUpdateBoxes,
+  onAddFieldOnCanvas,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [pageCount, setPageCount] = useState(1);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<DragState | null>(null);
+
+  const isPdf = record.templateFileType === 'pdf' && Boolean(record.templateBase64);
+  const isImage = Boolean(record.previewImageBase64);
+  const boxes = record.fieldBoxes || [];
+  const widgetMap = new Map<number, CustomFormTypeWidget>(
+    record.dataJson.custom_form_type_widgets.map((w) => [w.custom_form_type_widgetsid, w])
+  );
+
+  // Render PDF page via pdfjs-dist whenever PDF, page, or zoom changes
+  useEffect(() => {
+    if (!isPdf || !record.templateBase64) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        setRenderError(null);
+        const bytes = base64ToUint8Array(record.templateBase64!);
+        const loadingTask = pdfjsLib.getDocument({ data: bytes });
+        const pdf = await loadingTask.promise;
+        if (cancelled) return;
+        setPageCount(pdf.numPages);
+        const safePage = Math.min(currentPage, pdf.numPages - 1);
+        const page = await pdf.getPage(safePage + 1);
+        if (cancelled) return;
+
+        const baseScale = 1.15 * zoom;
+        const viewport = page.getViewport({ scale: baseScale });
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      } catch (err: any) {
+        if (!cancelled) {
+          setRenderError(err?.message || 'Could not render PDF preview.');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPdf, record.templateBase64, currentPage, zoom]);
+
+  // Pointer drag / resize handling
+  useEffect(() => {
+    if (!dragState) return;
+
+    function handleMove(e: PointerEvent) {
+      if (!dragState) return;
+      const dx = (e.clientX - dragState.startClientX) / dragState.containerW;
+      const dy = (e.clientY - dragState.startClientY) / dragState.containerH;
+
+      const updated = boxes.map((b) => {
+        if (b.widgetId !== dragState.widgetId) return b;
+        if (dragState.mode === 'move') {
+          const nx = Math.max(0, Math.min(1 - b.width, dragState.origBox.x + dx));
+          const ny = Math.max(0, Math.min(1 - b.height, dragState.origBox.y + dy));
+          return { ...b, x: nx, y: ny };
+        } else {
+          const nw = Math.max(0.015, Math.min(1 - b.x, dragState.origBox.width + dx));
+          const nh = Math.max(0.015, Math.min(1 - b.y, dragState.origBox.height + dy));
+          return { ...b, width: nw, height: nh };
+        }
+      });
+      onUpdateBoxes(updated);
+    }
+
+    function handleUp() {
+      setDragState(null);
+    }
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+    };
+  }, [dragState, boxes, onUpdateBoxes]);
+
+  function startDrag(e: React.PointerEvent, box: FieldOverlayBox, mode: DragMode) {
+    e.stopPropagation();
+    e.preventDefault();
+    const container = overlayRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    onSelectWidget(box.widgetId);
+    setDragState({
+      widgetId: box.widgetId,
+      mode,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origBox: { ...box },
+      containerW: rect.width,
+      containerH: rect.height,
+    });
+  }
+
+  const pageBoxes = boxes.filter((b) => b.pageIndex === currentPage);
+
+  // Word / Excel preview fallback when no PDF/Image canvas
+  if (!isPdf && !isImage) {
+    const isExcel = record.templateFileType === 'xlsx' || record.templateFileType === 'xls';
+    return (
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+        <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2 font-semibold text-slate-800">
+            {isExcel ? (
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <FileText className="w-4 h-4 text-blue-600" />
+            )}
+            {record.templateFileName || 'Form Document Preview'}
+          </div>
+          <span className="text-slate-500">
+            Tags auto-injected as <code className="text-blue-700 font-mono">{'{1}, {2}, {3}'}</code> on export
+          </span>
+        </div>
+        <div className="p-5 bg-slate-50/50 max-h-[680px] overflow-y-auto">
+          {record.documentPreviewText ? (
+            <div className="bg-white border border-slate-200 rounded-lg p-6 shadow-xs space-y-2 text-sm text-slate-800 font-sans whitespace-pre-wrap leading-relaxed">
+              {record.documentPreviewText}
+            </div>
+          ) : (
+            <div className="bg-white border border-dashed border-slate-300 rounded-lg p-10 text-center text-sm text-slate-500">
+              No visual document uploaded yet. Attach a PDF, scanned image, Word (.docx), or Excel (.xlsx) file above to preview and position fields.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+      {/* Canvas Toolbar */}
+      <div className="px-3.5 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
+            <Move className="w-3.5 h-3.5 text-blue-600" />
+            Interactive Form Preview
+          </span>
+          <span className="text-slate-400 hidden sm:inline">
+            • Drag fields to move, drag corner handle to resize
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isPdf && pageCount > 1 && (
+            <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-1.5 py-1">
+              <button
+                type="button"
+                disabled={currentPage === 0}
+                onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
+                className="p-0.5 text-slate-600 disabled:opacity-30"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1 font-medium text-slate-700">
+                {currentPage + 1} / {pageCount}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= pageCount - 1}
+                onClick={() => setCurrentPage((p) => Math.min(pageCount - 1, p + 1))}
+                className="p-0.5 text-slate-600 disabled:opacity-30"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-1.5 py-1">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
+              className="p-0.5 text-slate-600 hover:text-slate-900"
+              title="Zoom Out"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-1 font-mono text-[11px] text-slate-700">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(2, +(z + 0.15).toFixed(2)))}
+              className="p-0.5 text-slate-600 hover:text-slate-900"
+              title="Zoom In"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onAddFieldOnCanvas(currentPage)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg"
+          >
+            <PlusSquare className="w-3.5 h-3.5" />
+            Place Field
+          </button>
+        </div>
+      </div>
+
+      {/* Document + Interactive Field Overlays */}
+      <div className="p-4 bg-slate-200/70 overflow-auto max-h-[720px] flex justify-center">
+        {renderError ? (
+          <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg text-xs">
+            {renderError}
+          </div>
+        ) : (
+          <div
+            ref={overlayRef}
+            className="relative inline-block shadow-md bg-white select-none"
+            style={{ lineHeight: 0 }}
+          >
+            {isPdf ? (
+              <canvas ref={canvasRef} className="block max-w-none" />
+            ) : (
+              <img
+                src={record.previewImageBase64!}
+                alt={record.name}
+                style={{ width: `${Math.round(680 * zoom)}px` }}
+                className="block max-w-none pointer-events-none"
+              />
+            )}
+
+            {/* Draggable / Resizable Field Boxes */}
+            {pageBoxes.map((box) => {
+              const widget = widgetMap.get(box.widgetId);
+              if (!widget) return null;
+              const isSelected = box.widgetId === selectedWidgetId;
+              const displayTag = isPdf ? widget.cftw_tag : `{${widget.cftw_tag}}`;
+              const isSmall = box.width < 0.04;
+
+              return (
+                <div
+                  key={box.widgetId}
+                  onPointerDown={(e) => startDrag(e, box, 'move')}
+                  title={`${widget.label} (${displayTag}) — Drag to move`}
+                  style={{
+                    left: `${box.x * 100}%`,
+                    top: `${box.y * 100}%`,
+                    width: `${box.width * 100}%`,
+                    height: `${box.height * 100}%`,
+                  }}
+                  className={`absolute cursor-move rounded-[3px] transition-colors flex items-center overflow-hidden ${
+                    isSelected
+                      ? 'bg-blue-500/25 border-2 border-blue-600 ring-2 ring-blue-400/50 z-20'
+                      : 'bg-amber-400/20 border border-amber-600/80 hover:bg-blue-400/20 hover:border-blue-500 z-10'
+                  }`}
+                >
+                  <span
+                    className={`px-1 font-mono font-bold truncate leading-none ${
+                      isSmall ? 'text-[9px]' : 'text-[10px]'
+                    } ${isSelected ? 'text-blue-900' : 'text-amber-950'}`}
+                  >
+                    {displayTag}
+                    {!isSmall && box.width > 0.14 ? ` · ${widget.label}` : ''}
+                  </span>
+
+                  {/* Bottom-Right Resize Handle */}
+                  <div
+                    onPointerDown={(e) => startDrag(e, box, 'resize')}
+                    title="Drag to resize"
+                    className={`absolute right-0 bottom-0 w-2.5 h-2.5 cursor-nwse-resize ${
+                      isSelected ? 'bg-blue-600' : 'bg-amber-600/80 hover:bg-blue-600'
+                    }`}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

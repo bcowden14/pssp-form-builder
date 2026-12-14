@@ -11,7 +11,13 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import type { ExtractedFieldSuggestion, FormKind, SavedFormRecord } from '../types/pssp';
+import type {
+  ExtractedFieldSuggestion,
+  FieldOverlayBox,
+  FormKind,
+  SavedFormRecord,
+  TemplateFileType,
+} from '../types/pssp';
 import { findModuleForRecordType, PSSP_MODULES } from '../data/psspCatalog';
 import { createDefaultWidget, createEmptyDataJson } from '../utils/psspFactory';
 import {
@@ -19,6 +25,7 @@ import {
   parseDocxTemplate,
   parsePdfTemplate,
   parsePSSPZip,
+  parseXlsxTemplate,
 } from '../utils/parsers';
 import {
   extractFieldsFromTextHeuristic,
@@ -53,9 +60,10 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
     suggestions: ExtractedFieldSuggestion[],
     sourceType: SavedFormRecord['sourceType'],
     templateFileName: string | null,
-    templateFileType: 'docx' | 'pdf' | null,
+    templateFileType: TemplateFileType,
     templateBase64: string | null,
-    previewImageBase64?: string | null
+    previewImageBase64?: string | null,
+    documentPreviewText?: string | null
   ): SavedFormRecord {
     const dataJson = createEmptyDataJson(name, 'cases', 'cases', templateFileType);
     const widgets = suggestions.map((s, idx) =>
@@ -76,6 +84,31 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
       })
     );
     dataJson.custom_form_type_widgets = widgets;
+
+    // Build interactive FieldOverlayBox array for PDFs and scanned images
+    const fieldBoxes: FieldOverlayBox[] = [];
+    suggestions.forEach((s, idx) => {
+      const w = widgets[idx];
+      if (s.box) {
+        fieldBoxes.push({
+          widgetId: w.custom_form_type_widgetsid,
+          ...s.box,
+        });
+      } else if (templateFileType === 'pdf' || previewImageBase64) {
+        // Auto-place cleanly in a 2-column grid for scanned PDFs / images so user can drag & resize
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        fieldBoxes.push({
+          widgetId: w.custom_form_type_widgetsid,
+          pageIndex: 0,
+          x: col === 0 ? 0.06 : 0.52,
+          y: Math.min(0.92, 0.1 + row * 0.055),
+          width: 0.4,
+          height: 0.032,
+          sourcePdfFieldName: s.sourcePdfFieldName,
+        });
+      }
+    });
 
     // Auto-populate custom_form_field_mappings for dropdowns with detected options
     suggestions.forEach((s, idx) => {
@@ -106,6 +139,8 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
       templateFileType,
       templateBase64,
       previewImageBase64: previewImageBase64 ?? null,
+      documentPreviewText: documentPreviewText ?? null,
+      fieldBoxes: fieldBoxes.length > 0 ? fieldBoxes : undefined,
     };
   }
 
@@ -124,7 +159,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
         const record: SavedFormRecord = {
           id: crypto.randomUUID(),
           name: dataJson.custom_form_type.name || file.name.replace(/\.zip$/i, ''),
-          kind: 'custom_form',
+          kind: dataJson.custom_form_type.record_type === 'custom_modules' ? 'custom_module' : 'custom_form',
           moduleName: modInfo.module,
           formTypeLabel: modInfo.formTypeLabel,
           updatedAt: new Date().toISOString(),
@@ -149,7 +184,28 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
           'docx',
           file.name,
           'docx',
-          parsed.base64
+          parsed.base64,
+          null,
+          parsed.plainTextPreview
+        );
+        onFormReady(record);
+        return;
+      }
+
+      // 2b. Excel workbook (.xlsx)
+      if (lower.endsWith('.xlsx')) {
+        setStatusMsg('Analyzing Excel workbook cells and labels...');
+        const parsed = await parseXlsxTemplate(file);
+        const formName = file.name.replace(/\.xlsx$/i, '');
+        const record = buildRecordFromSuggestions(
+          formName,
+          parsed.suggestedFields,
+          'xlsx',
+          file.name,
+          'xlsx',
+          parsed.base64,
+          null,
+          parsed.plainTextPreview
         );
         onFormReady(record);
         return;
@@ -355,7 +411,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".zip,.docx,.pdf,.png,.jpg,.jpeg,.webp"
+          accept=".zip,.docx,.doc,.xlsx,.xls,.pdf,.png,.jpg,.jpeg,.webp"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -374,20 +430,23 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
               <Upload className="w-7 h-7" />
             </div>
             <div className="text-base font-semibold text-slate-900">
-              Drop a file here or click to browse
+              Drop an agency form here or click to browse
             </div>
-            <div className="flex flex-wrap justify-center gap-2 text-xs text-slate-500 max-w-xl">
+            <div className="flex flex-wrap justify-center gap-2 text-xs text-slate-500 max-w-2xl">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
+                <FileText className="w-3.5 h-3.5 text-blue-600" /> Word (.docx)
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Excel (.xlsx)
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
+                <FileSpreadsheet className="w-3.5 h-3.5 text-rose-600" /> Fillable PDF
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
+                <ScanLine className="w-3.5 h-3.5 text-amber-600" /> Scanned PDF / Image (AI/OCR)
+              </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
                 <FileArchive className="w-3.5 h-3.5 text-indigo-600" /> PSSP .zip Export
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
-                <FileText className="w-3.5 h-3.5 text-blue-600" /> Word .docx Template
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
-                <FileSpreadsheet className="w-3.5 h-3.5 text-rose-600" /> Fillable PDF (AcroForm)
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
-                <ScanLine className="w-3.5 h-3.5 text-amber-600" /> Scanned PDF / Form Image (AI/OCR)
               </span>
             </div>
           </div>

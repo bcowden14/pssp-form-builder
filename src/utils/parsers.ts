@@ -3,6 +3,7 @@ import { PDFDocument, PDFCheckBox, PDFDropdown, PDFName, PDFRadioGroup, PDFStrin
 import type {
   CustomFormTypeWidget,
   ExtractedFieldSuggestion,
+  FieldOverlayBox,
   PSSPDataJson,
   TemplateFileType,
 } from '../types/pssp';
@@ -346,10 +347,21 @@ export async function parsePdfTemplate(file: File): Promise<{
 
   const positioned = fields.map((field, origIdx) => {
     const w = field.acroField.getWidgets()[0];
-    const rect = w ? w.getRectangle() : { x: 0, y: 10000 - origIdx * 20, width: 100, height: 14 };
+    const rect = w ? w.getRectangle() : { x: 40, y: 700 - origIdx * 24, width: 120, height: 18 };
     const pRef = w?.P();
     const pageIdx = pRef && pageRefMap.has(pRef) ? pageRefMap.get(pRef)! : 0;
-    return { field, origIdx, pageIdx, x: rect.x, y: rect.y };
+    const page = pages[pageIdx] || pages[0];
+    const { width: pW, height: pH } = page.getSize();
+    // Convert PDF bottom-left rect to normalized 0..1 top-left box
+    const normBox = {
+      pageIndex: pageIdx,
+      x: Math.max(0, Math.min(0.98, rect.x / pW)),
+      y: Math.max(0, Math.min(0.98, (pH - rect.y - rect.height) / pH)),
+      width: Math.max(0.015, Math.min(1, rect.width / pW)),
+      height: Math.max(0.015, Math.min(1, rect.height / pH)),
+      sourcePdfFieldName: field.getName(),
+    };
+    return { field, origIdx, pageIdx, x: rect.x, y: rect.y, normBox };
   });
 
   // Sort top-to-bottom (page asc, y desc), then left-to-right (x asc)
@@ -381,7 +393,7 @@ export async function parsePdfTemplate(file: File): Promise<{
   rows.forEach((rowItems, rowIdx) => {
     rowItems.sort((a, b) => a.x - b.x);
     rowItems.forEach((item, colIdx) => {
-      const { field } = item;
+      const { field, normBox } = item;
       const rawName = field.getName();
       const label = formatFieldLabel(rawName);
       const tag = String(seqTag++);
@@ -409,6 +421,7 @@ export async function parsePdfTemplate(file: File): Promise<{
         label_position: widget === 'yesnochk' ? 'beside' : 'above',
         row_num: rowIdx,
         col_num: colIdx,
+        box: normBox,
         dropdownOptions,
         sourcePdfFieldName: rawName,
       });
@@ -424,48 +437,204 @@ export async function parsePdfTemplate(file: File): Promise<{
 }
 
 /**
- * Rename PDF AcroForm fields according to templateSubtagBindings (e.g. "owner_address" -> "13.address")
- * without curly brackets, matching PSSP's PDF tag specification.
+ * Parse an Excel .xlsx workbook using JSZip to extract cell labels and existing {tag} placeholders
+ * while preserving 100% of spreadsheet formatting.
  */
-export async function applyPdfSubtagBindings(
-  pdfBase64: string,
-  templateSubtagBindings: Record<string, string>
-): Promise<string> {
-  if (!Object.keys(templateSubtagBindings).length) return pdfBase64;
-  const pdfDoc = await PDFDocument.load(base64ToUint8Array(pdfBase64), { ignoreEncryption: true });
-  const form = pdfDoc.getForm();
-  for (const field of form.getFields()) {
-    const curName = field.getName();
-    const mapped = templateSubtagBindings[curName];
-    if (mapped) {
-      const clean = mapped.replace(/[\[\]{}]/g, '');
-      field.acroField.dict.set(PDFName.of('T'), PDFString.of(clean));
+export async function parseXlsxTemplate(file: File): Promise<{
+  base64: string;
+  existingTags: string[];
+  suggestedFields: ExtractedFieldSuggestion[];
+  plainTextPreview: string;
+}> {
+  const buf = await file.arrayBuffer();
+  const base64 = arrayBufferToBase64(buf);
+  const zip = await JSZip.loadAsync(buf);
+
+  const sharedFile = zip.file('xl/sharedStrings.xml');
+  const sharedStrings: string[] = [];
+  if (sharedFile) {
+    const xml = await sharedFile.async('string');
+    const siMatches = xml.match(/<si[\s>][\s\S]*?<\/si>/g) || [];
+    for (const si of siMatches) {
+      const texts = Array.from(si.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map((m) => m[1]);
+      sharedStrings.push(texts.join('').trim());
     }
   }
+
+  const lines = sharedStrings.filter((s) => s.length >= 2 && s.length <= 80);
+  const plainTextPreview = lines.join('\n');
+  const existingTags: string[] = [];
+  const tagRegex = /\{([^{}]+)\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = tagRegex.exec(plainTextPreview)) !== null) {
+    const t = m[1].trim();
+    if (t && !existingTags.includes(t)) existingTags.push(t);
+  }
+
+  const suggestedFields: ExtractedFieldSuggestion[] = [];
+  const seenLabels = new Set<string>();
+
+  for (const line of lines) {
+    const clean = line.replace(/\{[^{}]+\}/g, '').replace(/[:_]+$/g, '').trim();
+    if (clean.length < 2 || seenLabels.has(clean.toLowerCase())) continue;
+    seenLabels.add(clean.toLowerCase());
+    const tag = String(suggestedFields.length + 1);
+    suggestedFields.push({
+      label: formatFieldLabel(clean),
+      cftw_tag: tag,
+      widget: inferWidgetFromLabel(clean),
+      required: false,
+      label_position: 'above',
+      row_num: Math.floor(suggestedFields.length / 2),
+      col_num: suggestedFields.length % 2,
+    });
+  }
+
+  return { base64, existingTags, suggestedFields, plainTextPreview };
+}
+
+/**
+ * Inject {tag} placeholders into an Excel .xlsx workbook's sharedStrings.xml next to matching labels.
+ */
+export async function injectXlsxTags(
+  xlsxBase64: string,
+  widgets: CustomFormTypeWidget[],
+  templateSubtagBindings?: Record<string, string>
+): Promise<{ updatedBase64: string; injectedCount: number }> {
+  const zip = await JSZip.loadAsync(base64ToUint8Array(xlsxBase64));
+  const sharedFile = zip.file('xl/sharedStrings.xml');
+  if (!sharedFile) return { updatedBase64: xlsxBase64, injectedCount: 0 };
+
+  let xml = await sharedFile.async('string');
+  let injectedCount = 0;
+
+  if (templateSubtagBindings) {
+    for (const [labelKey, fullTag] of Object.entries(templateSubtagBindings)) {
+      const placeholder = `{${fullTag}}`;
+      if (xml.includes(placeholder)) continue;
+      const escaped = labelKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(<t[^>]*>[^<]*${escaped}\\s*:?)(</t>)`, 'i');
+      if (regex.test(xml)) {
+        xml = xml.replace(regex, `$1 ${placeholder}$2`);
+        injectedCount += 1;
+      }
+    }
+  }
+
+  for (const w of widgets) {
+    if (!w.cftw_tag || !w.label || w.widget === 'header' || w.row_num < 0) continue;
+    const placeholder = `{${w.cftw_tag}}`;
+    if (xml.includes(placeholder)) continue;
+    const escaped = w.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(<t[^>]*>[^<]*${escaped}\\s*:?)(</t>)`, 'i');
+    if (regex.test(xml)) {
+      xml = xml.replace(regex, `$1 ${placeholder}$2`);
+      injectedCount += 1;
+    }
+  }
+
+  zip.file('xl/sharedStrings.xml', xml);
+  const outBuf = await zip.generateAsync({ type: 'arraybuffer' });
+  return { updatedBase64: arrayBufferToBase64(outBuf), injectedCount };
+}
+
+/**
+ * Apply moved/resized FieldOverlayBox geometry + renamed sequential tags (no brackets)
+ * directly to PDF AcroForm fields (updating existing fields or creating new ones on flat PDFs).
+ */
+export async function applyPdfLayoutAndTags(
+  pdfBase64: string,
+  widgets: CustomFormTypeWidget[],
+  fieldBoxes?: FieldOverlayBox[],
+  templateSubtagBindings?: Record<string, string>
+): Promise<string> {
+  const pdfDoc = await PDFDocument.load(base64ToUint8Array(pdfBase64), { ignoreEncryption: true });
+  const pages = pdfDoc.getPages();
+  const form = pdfDoc.getForm();
+  const existingFields = form.getFields();
+  const fieldByName = new Map(existingFields.map((f) => [f.getName(), f]));
+  const widgetById = new Map(widgets.map((w) => [w.custom_form_type_widgetsid, w]));
+
+  // 1. Apply any explicit parent.subtag renames first
+  if (templateSubtagBindings) {
+    for (const [origName, mappedTag] of Object.entries(templateSubtagBindings)) {
+      const f = fieldByName.get(origName);
+      if (f) {
+        const clean = mappedTag.replace(/[\[\]{}]/g, '');
+        f.acroField.dict.set(PDFName.of('T'), PDFString.of(clean));
+      }
+    }
+  }
+
+  // 2. Apply moved/resized boxes (or create new AcroForm fields on flat/scanned PDFs)
+  if (fieldBoxes && fieldBoxes.length > 0) {
+    for (const box of fieldBoxes) {
+      const w = widgetById.get(box.widgetId);
+      if (!w || w.row_num < 0 || w.widget === 'header') continue;
+      const cleanTag = w.cftw_tag.replace(/[\[\]{}]/g, '');
+      const page = pages[box.pageIndex] || pages[0];
+      const { width: pW, height: pH } = page.getSize();
+      const pdfX = box.x * pW;
+      const pdfW = box.width * pW;
+      const pdfH = box.height * pH;
+      const pdfY = pH - (box.y * pH) - pdfH;
+
+      const existing = box.sourcePdfFieldName ? fieldByName.get(box.sourcePdfFieldName) : undefined;
+      if (existing) {
+        if (!templateSubtagBindings?.[box.sourcePdfFieldName!]) {
+          existing.acroField.dict.set(PDFName.of('T'), PDFString.of(cleanTag));
+        }
+        const acroWidget = existing.acroField.getWidgets()[0];
+        if (acroWidget) {
+          acroWidget.setRectangle({ x: pdfX, y: pdfY, width: pdfW, height: pdfH });
+        }
+      } else {
+        // Create new fillable AcroForm field on flat/scanned PDF at the user's exact box!
+        try {
+          if (w.widget === 'yesnochk' || w.widget === 'yesnochk_altdisplay') {
+            const cb = form.createCheckBox(cleanTag);
+            cb.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
+          } else {
+            const tf = form.createTextField(cleanTag);
+            if (w.widget === 'ztextedit') tf.enableMultiline();
+            tf.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
+          }
+        } catch {
+          // Skip if duplicate field name already exists
+        }
+      }
+    }
+  }
+
   const bytes = await pdfDoc.save();
   return arrayBufferToBase64(bytes.slice().buffer);
 }
 
 /**
- * Package data.json + optional template (.docx, .doc, or .pdf) into a PSSP import-ready .zip Blob.
+ * Package data.json + optional template (.docx, .doc, .xlsx, or .pdf) into a PSSP import-ready .zip Blob.
  */
 export async function buildPSSPZip(
   dataJson: PSSPDataJson,
   templateFileName: string | null,
   templateBase64: string | null,
   autoInjectDocxTags = true,
-  templateSubtagBindings?: Record<string, string>
+  templateSubtagBindings?: Record<string, string>,
+  fieldBoxes?: FieldOverlayBox[]
 ): Promise<Blob> {
   const zip = new JSZip();
 
   let finalTemplateBase64 = templateBase64;
-  if (
-    autoInjectDocxTags &&
-    templateFileName &&
-    templateBase64 &&
-    templateFileName.toLowerCase().endsWith('.docx')
-  ) {
+  const lowerName = templateFileName?.toLowerCase() || '';
+
+  if (autoInjectDocxTags && templateFileName && templateBase64 && lowerName.endsWith('.docx')) {
     const injected = await injectDocxTags(
+      templateBase64,
+      dataJson.custom_form_type_widgets,
+      templateSubtagBindings
+    );
+    finalTemplateBase64 = injected.updatedBase64;
+  } else if (autoInjectDocxTags && templateFileName && templateBase64 && lowerName.endsWith('.xlsx')) {
+    const injected = await injectXlsxTags(
       templateBase64,
       dataJson.custom_form_type_widgets,
       templateSubtagBindings
@@ -474,11 +643,16 @@ export async function buildPSSPZip(
   } else if (
     templateFileName &&
     templateBase64 &&
-    templateFileName.toLowerCase().endsWith('.pdf') &&
-    templateSubtagBindings &&
-    Object.keys(templateSubtagBindings).length > 0
+    lowerName.endsWith('.pdf') &&
+    ((templateSubtagBindings && Object.keys(templateSubtagBindings).length > 0) ||
+      (fieldBoxes && fieldBoxes.length > 0))
   ) {
-    finalTemplateBase64 = await applyPdfSubtagBindings(templateBase64, templateSubtagBindings);
+    finalTemplateBase64 = await applyPdfLayoutAndTags(
+      templateBase64,
+      dataJson.custom_form_type_widgets,
+      fieldBoxes,
+      templateSubtagBindings
+    );
   }
 
   const hasFormTitle = dataJson.custom_form_type_widgets.some(
@@ -548,11 +722,15 @@ export async function buildPSSPZip(
   }
 
   const detectedFileType: TemplateFileType = templateFileName
-    ? templateFileName.toLowerCase().endsWith('.pdf')
+    ? lowerName.endsWith('.pdf')
       ? 'pdf'
-      : templateFileName.toLowerCase().endsWith('.doc')
+      : lowerName.endsWith('.doc')
         ? 'doc'
-        : 'docx'
+        : lowerName.endsWith('.xlsx')
+          ? 'xlsx'
+          : lowerName.endsWith('.xls')
+            ? 'xls'
+            : 'docx'
     : dataJson.custom_form_type.filetype;
 
   const normalizedData: PSSPDataJson = {
@@ -567,7 +745,7 @@ export async function buildPSSPZip(
         (templateFileName ? 100001 : null),
       filetype: detectedFileType,
       property_desc: templateFileName
-        ? templateFileName.replace(/\.(docx|doc|pdf)$/i, '')
+        ? templateFileName.replace(/\.(docx|doc|xlsx|xls|pdf)$/i, '')
         : dataJson.custom_form_type.property_desc,
       property_subtype: templateFileName ? 'attached_doc' : dataJson.custom_form_type.property_subtype,
     },

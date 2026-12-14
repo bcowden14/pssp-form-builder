@@ -2,7 +2,18 @@ export type FormKind = 'custom_form' | 'custom_module';
 export type FormLayout = 'row' | 'column';
 export type LabelPosition = 'above' | 'beside';
 export type PrintingBehavior = 'print_desc' | 'pdf_field_map' | null;
-export type TemplateFileType = 'docx' | 'doc' | 'pdf' | null;
+export type TemplateFileType = 'docx' | 'doc' | 'xlsx' | 'xls' | 'pdf' | null;
+
+export interface FieldOverlayBox {
+  widgetId: number;
+  pageIndex: number;
+  /** Normalized 0..1 coordinates from top-left of the page */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  sourcePdfFieldName?: string;
+}
 
 export interface CustomFormType {
   record_type: string;
@@ -81,12 +92,15 @@ export interface SavedFormRecord {
   moduleName: string;
   formTypeLabel: string;
   updatedAt: string;
-  sourceType: 'blank' | 'zip' | 'docx' | 'pdf_fillable' | 'pdf_flat' | 'image';
+  sourceType: 'blank' | 'zip' | 'docx' | 'xlsx' | 'pdf_fillable' | 'pdf_flat' | 'image';
   dataJson: PSSPDataJson;
   templateFileName: string | null;
   templateFileType: TemplateFileType;
   templateBase64: string | null;
   previewImageBase64?: string | null;
+  documentPreviewText?: string | null;
+  /** Interactive visual overlay boxes for moving/resizing fields on PDF or Image previews */
+  fieldBoxes?: FieldOverlayBox[];
   /** Maps template field names or labels to parent.subtag strings (e.g. "owner_address" -> "13.address") */
   templateSubtagBindings?: Record<string, string>;
   notes?: string;
@@ -100,6 +114,7 @@ export interface ExtractedFieldSuggestion {
   label_position: LabelPosition;
   row_num?: number;
   col_num?: number;
+  box?: Omit<FieldOverlayBox, 'widgetId'>;
   additional_widget_info?: string | null;
   cbo_name?: string | null;
   dropdownOptions?: string[];

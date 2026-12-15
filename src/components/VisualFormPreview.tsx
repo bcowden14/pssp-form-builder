@@ -192,21 +192,21 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
     return (
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
         <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 font-semibold text-slate-800">
+          <div className="flex items-center gap-2 font-semibold text-[#333333]">
             {isExcel ? (
               <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
             ) : (
-              <FileText className="w-4 h-4 text-blue-600" />
+              <FileText className="w-4 h-4 text-[#0A65E6]" />
             )}
             {record.templateFileName || 'Form Document Preview'}
           </div>
           <span className="text-slate-500">
-            Tags auto-injected as <code className="text-blue-700 font-mono">{'{1}, {2}, {3}'}</code> on export
+            Tags auto-injected as <code className="text-[#0A65E6] font-mono">{'{1}, {2}, {3}'}</code> on export
           </span>
         </div>
         <div className="p-5 bg-slate-50/50 max-h-[680px] overflow-y-auto">
           {record.documentPreviewText ? (
-            <div className="bg-white border border-slate-200 rounded-lg p-6 shadow-xs space-y-2 text-sm text-slate-800 font-sans whitespace-pre-wrap leading-relaxed">
+            <div className="bg-white border border-slate-200 rounded-lg p-6 shadow-xs space-y-2 text-sm text-[#333333] font-sans whitespace-pre-wrap leading-relaxed">
               {record.documentPreviewText}
             </div>
           ) : (
@@ -224,8 +224,8 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
       {/* Canvas Toolbar */}
       <div className="px-3.5 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-            <Move className="w-3.5 h-3.5 text-blue-600" />
+          <span className="font-semibold text-[#333333] inline-flex items-center gap-1.5">
+            <Move className="w-3.5 h-3.5 text-[#0A65E6]" />
             Interactive Form Preview
           </span>
           <span className="text-slate-400 hidden sm:inline">
@@ -262,7 +262,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
-              className="p-0.5 text-slate-600 hover:text-slate-900"
+              className="p-0.5 text-slate-600 hover:text-[#151515]"
               title="Zoom Out"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -273,7 +273,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(2, +(z + 0.15).toFixed(2)))}
-              className="p-0.5 text-slate-600 hover:text-slate-900"
+              className="p-0.5 text-slate-600 hover:text-[#151515]"
               title="Zoom In"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -283,7 +283,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
           <button
             type="button"
             onClick={() => onAddFieldOnCanvas(currentPage)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#0A65E6] hover:bg-[#0852BD] text-white font-medium rounded-lg"
           >
             <PlusSquare className="w-3.5 h-3.5" />
             Place Field
@@ -329,7 +329,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
                 <div
                   key={box.widgetId}
                   onPointerDown={(e) => startDrag(e, box, 'move')}
-                  title={`${widget.label} (${displayTag}) — Drag to move`}
+                  title={`${widget.label} (${displayTag}). Drag to move`}
                   style={{
                     left: `${box.x * 100}%`,
                     top: `${box.y * 100}%`,
@@ -338,14 +338,14 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
                   }}
                   className={`absolute cursor-move rounded-[3px] transition-colors flex items-center overflow-hidden ${
                     isSelected
-                      ? 'bg-blue-500/25 border-2 border-blue-600 ring-2 ring-blue-400/50 z-20'
-                      : 'bg-amber-400/20 border border-amber-600/80 hover:bg-blue-400/20 hover:border-blue-500 z-10'
+                      ? 'bg-blue-500/25 border-2 border-[#0A65E6] ring-2 ring-[#0A65E6]/50 z-20'
+                      : 'bg-[#ED591F]/18 border border-[#ED591F] hover:bg-blue-400/20 hover:border-[#0A65E6] z-10'
                   }`}
                 >
                   <span
                     className={`px-1 font-mono font-bold truncate leading-none ${
                       isSmall ? 'text-[9px]' : 'text-[10px]'
-                    } ${isSelected ? 'text-blue-900' : 'text-amber-950'}`}
+                    } ${isSelected ? 'text-blue-900' : 'text-[#151515]'}`}
                   >
                     {displayTag}
                     {!isSmall && box.width > 0.14 ? ` · ${widget.label}` : ''}
@@ -356,7 +356,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
                     onPointerDown={(e) => startDrag(e, box, 'resize')}
                     title="Drag to resize"
                     className={`absolute right-0 bottom-0 w-2.5 h-2.5 cursor-nwse-resize ${
-                      isSelected ? 'bg-blue-600' : 'bg-amber-600/80 hover:bg-blue-600'
+                      isSelected ? 'bg-[#0A65E6]' : 'bg-[#ED591F] hover:bg-[#0A65E6]'
                     }`}
                   />
                 </div>

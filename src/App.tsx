@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Shield,
   FolderKanban,
   UploadCloud,
   Wrench,
@@ -69,18 +68,23 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F6F6] text-[#151515]">
       {/* CentralSquare Branded Top Navigation */}
-      <header className="bg-[#151515] text-white border-b border-[#333333] sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#ED591F] flex items-center justify-center">
-              <Shield className="w-4 h-4 text-white" />
+      <header className="bg-[#151515] text-white border-b-2 border-[#ED591F] sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-8 h-8 rounded bg-[#ED591F] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#151515]" fill="currentColor">
+                <path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 0h7v7h-7v-7z" />
+              </svg>
             </div>
             <div>
-              <div className="font-semibold text-sm leading-tight">
-                Pro Suite Custom Form Builder
+              <div className="font-bold text-sm tracking-wide uppercase leading-tight text-white">
+                CentralSquare <span className="text-[#ED591F] font-normal">|</span> Pro Suite Custom Form Builder
               </div>
-              <div className="text-[11px] text-slate-400 leading-tight">
-                CentralSquare Professional Services | Schema v219
+              <div className="text-[11px] text-[#F6F6F6]/70 leading-tight">
+                Professional Services Workspace • Schema v219
               </div>
             </div>
           </div>

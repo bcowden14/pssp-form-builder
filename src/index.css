@@ -1,8 +1,26 @@
 @import "tailwindcss";
 
+:root {
+  --cs-orange: #ED591F;
+  --cs-black: #151515;
+  --cs-cloud: #F6F6F6;
+  --cs-gray: #333333;
+  --cs-blue: #0A65E6;
+}
+
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--cs-cloud);
+    color: var(--cs-black);
+    font-family: 'Field Gothic', 'Inter', Arial, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--cs-blue);
+    outline-offset: 1px;
   }
 }

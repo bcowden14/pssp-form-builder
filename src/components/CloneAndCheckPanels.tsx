@@ -79,7 +79,7 @@ export const CloneFormPanel: React.FC = () => {
           className="border-2 border-dashed border-slate-300 hover:border-[#ED591F] rounded-xl p-6 text-center cursor-pointer transition"
         >
           <Upload className="w-6 h-6 text-[#ED591F] mx-auto mb-2" />
-          <div className="text-sm font-medium text-slate-800">
+          <div className="text-sm font-medium text-[#333333]">
             {sourceFile ? `Selected: ${sourceFile.name}` : 'Select an existing PSSP .zip export'}
           </div>
         </div>
@@ -220,7 +220,7 @@ export const CheckExportPanel: React.FC = () => {
           className="border-2 border-dashed border-slate-300 hover:border-[#0A65E6] rounded-xl p-8 text-center cursor-pointer transition"
         >
           <FileCheck2 className="w-7 h-7 text-[#0A65E6] mx-auto mb-2" />
-          <div className="text-sm font-medium text-slate-800">
+          <div className="text-sm font-medium text-[#333333]">
             Click to upload a PSSP .zip export to check
           </div>
         </div>

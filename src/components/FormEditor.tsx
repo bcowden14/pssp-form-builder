@@ -360,7 +360,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                   tag: sanitizeTag(e.target.value),
                 })
               }
-              className="text-lg font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none px-1 py-0.5 min-w-[220px]"
+              className="text-lg font-bold text-[#151515] bg-transparent border-b border-transparent hover:border-slate-300 focus:border-[#0A65E6] focus:outline-none px-1 py-0.5 min-w-[220px]"
             />
             <select
               value={record.kind}
@@ -414,7 +414,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
 
             <button
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#333333]"
             >
               {savedToast ? <Check className="w-4 h-4 text-emerald-600" /> : <Save className="w-4 h-4" />}
               {savedToast ? 'Saved!' : 'Save to Library'}
@@ -432,7 +432,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                 URL.revokeObjectURL(url);
               }}
               title="Download printable consultant Build Sheet and after-import checklist"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#333333]"
             >
               <FileDown className="w-4 h-4" />
               Build Sheet
@@ -544,11 +544,11 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono flex items-center gap-1.5">
               {isPdf ? (
                 <>
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-rose-600" /> PDF: 1, 2, 3 (no {'{}'})
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#ED591F]" /> PDF: 1, 2, 3 (no {'{}'})
                 </>
               ) : (
                 <>
-                  <FileText className="w-3.5 h-3.5 text-blue-600" /> Word/Excel: {'{1}, {2}, {3}'}
+                  <FileText className="w-3.5 h-3.5 text-[#0A65E6]" /> Word/Excel: {'{1}, {2}, {3}'}
                 </>
               )}
             </div>
@@ -573,11 +573,11 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             onClick={() => setWorkspaceMode('preview')}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg transition ${
               workspaceMode === 'preview'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#151515] shadow-xs'
+                : 'text-slate-600 hover:text-[#151515]'
             }`}
           >
-            <Eye className="w-3.5 h-3.5 text-blue-600" />
+            <Eye className="w-3.5 h-3.5 text-[#0A65E6]" />
             Visual Preview & Positioning
           </button>
           <button
@@ -585,11 +585,11 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             onClick={() => setWorkspaceMode('layout')}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg transition ${
               workspaceMode === 'layout'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#151515] shadow-xs'
+                : 'text-slate-600 hover:text-[#151515]'
             }`}
           >
-            <LayoutGrid className="w-3.5 h-3.5 text-indigo-600" />
+            <LayoutGrid className="w-3.5 h-3.5 text-[#ED591F]" />
             Row & Column Layout
           </button>
         </div>
@@ -604,7 +604,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
           </button>
           <button
             onClick={() => handleAddWidget('zlineedit', `Field ${widgets.filter((w) => w.row_num >= 0).length + 1}`)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg"
+            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0A65E6] hover:bg-[#0852BD] text-white text-xs font-medium rounded-lg"
           >
             <Plus className="w-3.5 h-3.5" /> Add Field
           </button>
@@ -614,7 +614,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                 additional_widget_info: 'cases.case_number',
               })
             }
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium rounded-lg"
+            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#333333] hover:bg-[#151515] text-white text-xs font-medium rounded-lg"
           >
             <Database className="w-3.5 h-3.5" /> Add Data Item
           </button>
@@ -636,7 +636,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
           ) : (
             <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-                <div className="font-semibold text-sm text-slate-800">
+                <div className="font-semibold text-sm text-[#333333]">
                   PSSP Row & Column Flow ({widgets.filter((w) => w.row_num >= 0).length} fields)
                 </div>
               </div>
@@ -674,7 +674,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                   col_num: items.length,
                                 })
                               }
-                              className="text-blue-600 hover:underline font-medium"
+                              className="text-[#0A65E6] hover:underline font-medium"
                             >
                               + Add to Row {rowNum + 1}
                             </button>
@@ -694,14 +694,14 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                   onClick={() => setSelectedId(w.custom_form_type_widgetsid)}
                                   className={`p-2.5 rounded-lg border cursor-pointer transition flex flex-col justify-between gap-1.5 ${
                                     isSelected
-                                      ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500'
+                                      ? 'bg-blue-50/70 border-[#0A65E6] ring-1 ring-[#0A65E6]'
                                       : 'bg-slate-50/50 border-slate-200 hover:border-slate-300'
                                   }`}
                                 >
                                   <div className="flex items-start justify-between gap-1">
-                                    <span className="font-medium text-xs text-slate-900 leading-snug line-clamp-2">
+                                    <span className="font-medium text-xs text-[#151515] leading-snug line-clamp-2">
                                       {w.label || '(Untitled)'}
-                                      {w.required && <span className="text-rose-600 ml-0.5">*</span>}
+                                      {w.required && <span className="text-[#ED591F] ml-0.5">*</span>}
                                     </span>
                                     <div
                                       className="flex items-center shrink-0"
@@ -733,7 +733,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                     </div>
                                   </div>
                                   <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">
-                                    <code className="text-blue-700 bg-blue-50 px-1 py-0.5 rounded font-semibold">
+                                    <code className="text-[#0A65E6] bg-blue-50 px-1 py-0.5 rounded font-semibold">
                                       {isPdf ? w.cftw_tag : `{${w.cftw_tag}}`}
                                     </code>
                                     <span className="px-1 py-0.5 rounded bg-slate-100 text-slate-600 truncate max-w-[110px]">
@@ -761,8 +761,8 @@ export const FormEditor: React.FC<FormEditorProps> = ({
               onClick={() => setRightTab('fields')}
               className={`flex-1 py-2.5 text-center border-b-2 transition inline-flex items-center justify-center gap-1 ${
                 rightTab === 'fields'
-                  ? 'border-blue-600 text-blue-700 bg-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#0A65E6] text-[#0A65E6] bg-white'
+                  : 'border-transparent text-slate-500 hover:text-[#333333]'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" /> Field Tags & Types
@@ -771,8 +771,8 @@ export const FormEditor: React.FC<FormEditorProps> = ({
               onClick={() => setRightTab('inspector')}
               className={`flex-1 py-2.5 text-center border-b-2 transition ${
                 rightTab === 'inspector'
-                  ? 'border-blue-600 text-blue-700 bg-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#0A65E6] text-[#0A65E6] bg-white'
+                  : 'border-transparent text-slate-500 hover:text-[#333333]'
               }`}
             >
               Inspector
@@ -781,8 +781,8 @@ export const FormEditor: React.FC<FormEditorProps> = ({
               onClick={() => setRightTab('tags')}
               className={`flex-1 py-2.5 text-center border-b-2 transition inline-flex items-center justify-center gap-1 ${
                 rightTab === 'tags'
-                  ? 'border-blue-600 text-blue-700 bg-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#0A65E6] text-[#0A65E6] bg-white'
+                  : 'border-transparent text-slate-500 hover:text-[#333333]'
               }`}
             >
               <Tags className="w-3.5 h-3.5" /> Tags
@@ -791,8 +791,8 @@ export const FormEditor: React.FC<FormEditorProps> = ({
               onClick={() => setRightTab('json')}
               className={`flex-1 py-2.5 text-center border-b-2 transition inline-flex items-center justify-center gap-1 ${
                 rightTab === 'json'
-                  ? 'border-blue-600 text-blue-700 bg-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#0A65E6] text-[#0A65E6] bg-white'
+                  : 'border-transparent text-slate-500 hover:text-[#333333]'
               }`}
             >
               <Code2 className="w-3.5 h-3.5" /> JSON
@@ -839,7 +839,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                           onClick={() => setSelectedId(w.custom_form_type_widgetsid)}
                           className={`p-2.5 rounded-lg border transition space-y-2 cursor-pointer ${
                             isSelected
-                              ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-400'
+                              ? 'bg-blue-50/70 border-[#0A65E6] ring-1 ring-[#0A65E6]'
                               : 'bg-slate-50/40 border-slate-200 hover:border-slate-300'
                           }`}
                         >
@@ -852,7 +852,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                 updateWidgetById(w.custom_form_type_widgetsid, { label: e.target.value })
                               }
                               placeholder="Field Label"
-                              className="flex-1 px-2 py-1 text-xs font-medium bg-white border border-slate-300 rounded focus:outline-none focus:border-blue-500"
+                              className="flex-1 px-2 py-1 text-xs font-medium bg-white border border-slate-300 rounded focus:outline-none focus:border-[#0A65E6]"
                             />
                             <button
                               type="button"
@@ -862,7 +862,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                 setRightTab('inspector');
                               }}
                               title="Advanced settings & sub-tags"
-                              className="px-2 py-1 text-[10px] font-medium bg-white border border-slate-200 hover:border-blue-400 text-slate-600 hover:text-blue-700 rounded"
+                              className="px-2 py-1 text-[10px] font-medium bg-white border border-slate-200 hover:border-[#0A65E6] text-slate-600 hover:text-[#0A65E6] rounded"
                             >
                               Details
                             </button>
@@ -895,7 +895,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                       : e.target.value,
                                   })
                                 }
-                                className="w-full px-2 py-1 text-xs font-mono text-blue-700 bg-white border border-slate-300 rounded focus:outline-none focus:border-blue-500"
+                                className="w-full px-2 py-1 text-xs font-mono text-[#0A65E6] bg-white border border-slate-300 rounded focus:outline-none focus:border-[#0A65E6]"
                               />
                             </div>
                             <div className="col-span-7">
@@ -914,7 +914,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                     widget_subtype: def?.defaultSubtype ?? null,
                                   });
                                 }}
-                                className="w-full px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:border-blue-500"
+                                className="w-full px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:border-[#0A65E6]"
                               >
                                 {PSSP_WIDGETS.map((opt) => (
                                   <option key={opt.widget} value={opt.widget}>
@@ -1113,7 +1113,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                       selectedWidget.widget === 'cbocustom' ||
                       selectedWidget.widget === 'cbostandard') && (
                       <div className="pt-3 border-t border-slate-200 space-y-2">
-                        <div className="font-semibold text-slate-800">
+                        <div className="font-semibold text-[#333333]">
                           PDF Field Mappings / Dropdown Options
                         </div>
                         <p className="text-[11px] text-slate-500">
@@ -1137,7 +1137,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                           />
                           <button
                             onClick={addMappingEntry}
-                            className="px-3 py-1.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700"
+                            className="px-3 py-1.5 bg-[#333333] text-white rounded-lg hover:bg-slate-700"
                           >
                             Add
                           </button>
@@ -1150,7 +1150,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                 className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded border border-slate-200"
                               >
                                 <span className="truncate">
-                                  <strong>{k}</strong> → <code className="text-blue-700">{v}</code>
+                                  <strong>{k}</strong> → <code className="text-[#0A65E6]">{v}</code>
                                 </span>
                                 <button
                                   onClick={() => removeMappingEntry(k)}
@@ -1168,7 +1168,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                     {/* Parent -> Child Sub-Tag Bindings (e.g. {1.dob}, {1.age} / 1.dob, 1.age) */}
                     {getSubtagsForWidget(selectedWidget.widget).length > 0 && (
                       <div className="pt-3 border-t border-slate-200 space-y-2">
-                        <div className="font-semibold text-slate-800">
+                        <div className="font-semibold text-[#333333]">
                           Parent → Child Sub-Tags ({formatTemplateTag(selectedWidget.cftw_tag, isPdf, 'subtag')})
                         </div>
                         <p className="text-[11px] text-slate-500">
@@ -1183,7 +1183,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                 type="button"
                                 onClick={() => copyFormattedTag(`${selectedWidget.cftw_tag}.${st.subtag}`)}
                                 title={`Copy ${formatted} (${st.label})`}
-                                className="px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-mono text-[10px] border border-blue-200"
+                                className="px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-[#0A65E6] font-mono text-[10px] border border-blue-200"
                               >
                                 {formatted}
                               </button>
@@ -1226,7 +1226,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                               setNewBindingField('');
                               setNewBindingSubtag('');
                             }}
-                            className="px-2.5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-500 text-xs font-medium"
+                            className="px-2.5 py-1.5 bg-[#0A65E6] text-white rounded-lg hover:bg-[#0852BD] text-xs font-medium"
                           >
                             Bind
                           </button>
@@ -1245,7 +1245,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                   >
                                     <span className="truncate">
                                       <strong>{srcKey}</strong> →{' '}
-                                      <code className="text-blue-700">
+                                      <code className="text-[#0A65E6]">
                                         {isPdf ? fullTag : `{${fullTag}}`}
                                       </code>
                                     </span>
@@ -1290,8 +1290,8 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                           onClick={() => copyFormattedTag(w.cftw_tag)}
                           className="flex items-center justify-between px-3 py-2 hover:bg-blue-50 cursor-pointer"
                         >
-                          <span className="text-slate-800 font-medium truncate">{w.label}</span>
-                          <span className="inline-flex items-center gap-1.5 font-mono text-blue-700 shrink-0">
+                          <span className="text-[#333333] font-medium truncate">{w.label}</span>
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[#0A65E6] shrink-0">
                             {isPdf ? w.cftw_tag : `{${w.cftw_tag}}`}
                             {copiedTag === w.cftw_tag ? (
                               <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -1310,11 +1310,11 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                   key={st.subtag}
                                   type="button"
                                   onClick={() => copyFormattedTag(full)}
-                                  title={`${st.label} — click to copy ${display}`}
+                                  title={`${st.label}. click to copy ${display}`}
                                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] border transition ${
                                     copiedTag === full
                                       ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                                      : 'bg-white border-slate-200 text-slate-700 hover:border-blue-400 hover:text-blue-700'
+                                      : 'bg-white border-slate-200 text-slate-700 hover:border-[#0A65E6] hover:text-[#0A65E6]'
                                   }`}
                                 >
                                   {display}
@@ -1330,7 +1330,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             )}
 
             {rightTab === 'json' && (
-              <pre className="text-[11px] font-mono bg-slate-900 text-slate-100 p-3 rounded-lg overflow-x-auto max-h-[560px]">
+              <pre className="text-[11px] font-mono bg-[#151515] text-slate-100 p-3 rounded-lg overflow-x-auto max-h-[560px]">
                 {JSON.stringify(dataJson, null, 2)}
               </pre>
             )}

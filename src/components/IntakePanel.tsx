@@ -232,7 +232,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
 
         // Flat / scanned PDF -> use Gemini AI if key is configured
         if (apiKey.trim()) {
-          setStatusMsg('Flat/scanned PDF detected — running Gemini Vision AI field extraction...');
+          setStatusMsg('Flat/scanned PDF detected. running Gemini Vision AI field extraction...');
           const aiRes = await extractFieldsWithGeminiAI(
             parsed.base64,
             'application/pdf',
@@ -342,9 +342,9 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
       {/* Header + AI Key Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">Start a New Custom Form or Module</h2>
+          <h2 className="text-lg font-semibold text-[#151515]">Start a New Custom Form or Module</h2>
           <p className="text-sm text-slate-500">
-            Upload a physical form, fillable PDF, Word document, or existing PSSP .zip export — or start from scratch.
+            Upload a physical form, fillable PDF, Word document, or existing PSSP .zip export. or start from scratch.
           </p>
         </div>
         <button
@@ -361,8 +361,8 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
       </div>
 
       {showKeyInput && (
-        <div className="bg-slate-900 text-white p-4 rounded-xl flex flex-col sm:flex-row items-start sm:items-center gap-3">
-          <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
+        <div className="bg-[#151515] text-white p-4 rounded-xl flex flex-col sm:flex-row items-start sm:items-center gap-3">
+          <Sparkles className="w-5 h-5 text-[#ED591F] shrink-0" />
           <div className="flex-1 text-sm">
             <div className="font-medium">Gemini Vision API Key (stored locally in your browser)</div>
             <div className="text-slate-400 text-xs">
@@ -375,14 +375,14 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder="AIza..."
-              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white w-full sm:w-64 focus:outline-none focus:border-blue-400"
+              className="bg-[#333333] border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white w-full sm:w-64 focus:outline-none focus:border-blue-400"
             />
             <button
               onClick={() => {
                 saveGeminiApiKey(apiKey);
                 setShowKeyInput(false);
               }}
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium shrink-0"
+              className="px-3 py-1.5 bg-[#0A65E6] hover:bg-[#0852BD] rounded-lg text-sm font-medium shrink-0"
             >
               Save
             </button>
@@ -406,7 +406,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
           if (f) handleFile(f);
         }}
         onClick={() => !busy && fileInputRef.current?.click()}
-        className="bg-white border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/30 transition rounded-2xl p-10 text-center cursor-pointer"
+        className="bg-white border-2 border-dashed border-slate-300 hover:border-[#0A65E6] hover:bg-blue-50/30 transition rounded-2xl p-10 text-center cursor-pointer"
       >
         <input
           ref={fileInputRef}
@@ -421,32 +421,32 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
         />
         {busy ? (
           <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
-            <div className="font-medium text-slate-800">{statusMsg || 'Processing file...'}</div>
+            <Loader2 className="w-10 h-10 text-[#0A65E6] animate-spin" />
+            <div className="font-medium text-[#333333]">{statusMsg || 'Processing file...'}</div>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div className="w-14 h-14 rounded-2xl bg-blue-50 text-[#0A65E6] flex items-center justify-center">
               <Upload className="w-7 h-7" />
             </div>
-            <div className="text-base font-semibold text-slate-900">
+            <div className="text-base font-semibold text-[#151515]">
               Drop an agency form here or click to browse
             </div>
             <div className="flex flex-wrap justify-center gap-2 text-xs text-slate-500 max-w-2xl">
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
-                <FileText className="w-3.5 h-3.5 text-blue-600" /> Word (.docx)
+                <FileText className="w-3.5 h-3.5 text-[#0A65E6]" /> Word (.docx)
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Excel (.xlsx)
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
-                <FileSpreadsheet className="w-3.5 h-3.5 text-rose-600" /> Fillable PDF
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#ED591F]" /> Fillable PDF
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
-                <ScanLine className="w-3.5 h-3.5 text-amber-600" /> Scanned PDF / Image (AI/OCR)
+                <ScanLine className="w-3.5 h-3.5 text-[#ED591F]" /> Scanned PDF / Image (AI/OCR)
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100">
-                <FileArchive className="w-3.5 h-3.5 text-indigo-600" /> PSSP .zip Export
+                <FileArchive className="w-3.5 h-3.5 text-[#ED591F]" /> PSSP .zip Export
               </span>
             </div>
           </div>
@@ -456,8 +456,8 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
       {/* Bottom 2 cards: Start Blank + Paste Text */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center gap-2 font-semibold text-slate-900">
-            <PlusCircle className="w-5 h-5 text-blue-600" />
+          <div className="flex items-center gap-2 font-semibold text-[#151515]">
+            <PlusCircle className="w-5 h-5 text-[#0A65E6]" />
             Start Blank Form or Module
           </div>
           <div className="space-y-3">
@@ -468,7 +468,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
                 value={blankName}
                 onChange={(e) => setBlankName(e.target.value)}
                 placeholder="e.g., Drone Deployment Form"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0A65E6]"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -519,7 +519,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
             </div>
             <button
               onClick={handleCreateBlank}
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition"
+              className="w-full py-2.5 bg-[#151515] hover:bg-[#333333] text-white text-sm font-medium rounded-lg transition"
             >
               Create Blank {blankKind === 'custom_module' ? 'Custom Module' : 'Custom Form'}
             </button>
@@ -528,13 +528,13 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
 
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 font-semibold text-slate-900">
-              <Sparkles className="w-5 h-5 text-indigo-600" />
+            <div className="flex items-center gap-2 font-semibold text-[#151515]">
+              <Sparkles className="w-5 h-5 text-[#ED591F]" />
               Quick Extract from Pasted Field List
             </div>
             <button
               onClick={() => setShowPasteBox((v) => !v)}
-              className="text-xs text-blue-600 hover:underline"
+              className="text-xs text-[#0A65E6] hover:underline"
             >
               {showPasteBox ? 'Hide' : 'Expand'}
             </button>
@@ -547,12 +547,12 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
             placeholder={'Case Number\nIncident Date/Time\nReporting Officer\nDefendant Name\nSupervisor Signature\nNarrative Comments'}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0A65E6] font-mono"
           />
           <button
             onClick={handleCreateFromPastedText}
             disabled={!pasteText.trim()}
-            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm font-medium rounded-lg transition"
+            className="w-full py-2.5 bg-[#ED591F] hover:bg-[#D94D16] disabled:opacity-40 text-[#151515] font-semibold text-sm font-medium rounded-lg transition"
           >
             Generate Fields & Open Editor
           </button>

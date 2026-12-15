@@ -1,5 +1,6 @@
 import type { ExtractedFieldSuggestion } from '../types/pssp';
 import { inferWidgetFromLabel } from './parsers';
+import { generateJsonWithFirebaseAI, isFirebaseConfigured } from './firebase';
 
 const GEMINI_KEY_STORAGE = 'pssp_builder_gemini_api_key';
 
@@ -119,44 +120,36 @@ Return ONLY valid JSON with this exact shape:
   ]
 }`;
 
-  const payload = JSON.stringify({
-    contents: [
-      {
-        parts: [
-          { text: prompt },
-          {
-            inline_data: {
-              mime_type: mimeType,
-              data: fileBase64,
+  let rawText = '{}';
+
+  if (isFirebaseConfigured()) {
+    rawText = await generateJsonWithFirebaseAI(prompt, fileBase64, mimeType);
+  } else {
+    const payload = JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: mimeType,
+                data: fileBase64,
+              },
             },
-          },
-        ],
+          ],
+        },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.1,
       },
-    ],
-    generationConfig: {
-      responseMimeType: 'application/json',
-      temperature: 0.1,
-    },
-  });
+    });
 
-  const cleanKey = apiKey.trim();
-  const studioUrl =
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+    const cleanKey = apiKey.trim();
+    const studioUrl =
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
-  let response = await fetch(studioUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': cleanKey,
-    },
-    body: payload,
-  });
-
-  // If an AQ.* key is a Vertex AI Express key, automatically retry on aiplatform.googleapis.com
-  if (!response.ok && cleanKey.startsWith('AQ.') && (response.status === 401 || response.status === 403)) {
-    const vertexUrl =
-      'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent';
-    const vertexResp = await fetch(vertexUrl, {
+    let response = await fetch(studioUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -164,18 +157,33 @@ Return ONLY valid JSON with this exact shape:
       },
       body: payload,
     });
-    if (vertexResp.ok) {
-      response = vertexResp;
+
+    // If an AQ.* key is a Vertex AI Express key, automatically retry on aiplatform.googleapis.com
+    if (!response.ok && cleanKey.startsWith('AQ.') && (response.status === 401 || response.status === 403)) {
+      const vertexUrl =
+        'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent';
+      const vertexResp = await fetch(vertexUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cleanKey,
+        },
+        body: payload,
+      });
+      if (vertexResp.ok) {
+        response = vertexResp;
+      }
     }
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Gemini API error (${response.status}): ${errText.slice(0, 200)}`);
+    }
+
+    const data = await response.json();
+    rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
   }
 
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Gemini API error (${response.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const data = await response.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
   const parsed = JSON.parse(rawText);
 
   const rawItems = (parsed.fields || []).map((f: any, idx: number) => {

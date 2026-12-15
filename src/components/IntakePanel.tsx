@@ -35,6 +35,7 @@ import {
   saveGeminiApiKey,
   testGeminiApiKey,
 } from '../utils/aiExtractor';
+import { isFirebaseConfigured } from '../utils/firebase';
 
 interface IntakePanelProps {
   onFormReady: (record: SavedFormRecord) => void;
@@ -248,9 +249,9 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
           return;
         }
 
-        // Flat / scanned PDF -> use Gemini AI if key is configured
-        if (apiKey.trim()) {
-          setStatusMsg('Flat/scanned PDF detected. running Gemini Vision AI field extraction...');
+        // Flat / scanned PDF -> use Firebase AI Logic or saved Gemini API key
+        if (isFirebaseConfigured() || apiKey.trim()) {
+          setStatusMsg('Flat/scanned PDF detected. Running Gemini Vision AI field extraction...');
           const aiRes = await extractFieldsWithGeminiAI(
             parsed.base64,
             'application/pdf',
@@ -268,7 +269,6 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
           onFormReady(record);
           return;
         } else {
-          // Open with empty fields & prompt user to add key or add fields manually
           const record = buildRecordFromSuggestions(
             formName,
             [],
@@ -289,7 +289,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
         const mime = file.type || 'image/png';
         const formName = file.name.replace(/\.(png|jpe?g|webp)$/i, '');
 
-        if (apiKey.trim()) {
+        if (isFirebaseConfigured() || apiKey.trim()) {
           setStatusMsg('Running Gemini Vision AI/OCR on form image...');
           const aiRes = await extractFieldsWithGeminiAI(base64, mime, apiKey.trim(), false);
           const record = buildRecordFromSuggestions(

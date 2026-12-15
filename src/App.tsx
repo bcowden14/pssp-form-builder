@@ -153,6 +153,14 @@ export default function App() {
             }}
             onDuplicate={handleDuplicate}
             onDelete={handleDelete}
+            onImportLibrary={async (records) => {
+              for (const rec of records) {
+                if (rec?.id && rec?.dataJson) {
+                  await saveFormToLibrary(rec);
+                }
+              }
+              await refreshLibrary();
+            }}
             onNewForm={() => setView('intake')}
           />
         )}

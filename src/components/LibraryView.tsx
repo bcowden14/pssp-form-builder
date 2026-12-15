@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Download,
   Copy,
@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   Plus,
   Layers,
+  Upload,
 } from 'lucide-react';
 import type { SavedFormRecord } from '../types/pssp';
 import { PSSP_MODULES } from '../data/psspCatalog';
@@ -19,6 +20,7 @@ interface LibraryViewProps {
   onOpen: (record: SavedFormRecord) => void;
   onDuplicate: (record: SavedFormRecord) => void;
   onDelete: (id: string) => void;
+  onImportLibrary: (records: SavedFormRecord[]) => Promise<void>;
   onNewForm: () => void;
 }
 
@@ -27,8 +29,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpen,
   onDuplicate,
   onDelete,
+  onImportLibrary,
   onNewForm,
 }) => {
+  const importRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [moduleFilter, setModuleFilter] = useState('ALL');
   const [kindFilter, setKindFilter] = useState<'ALL' | 'custom_form' | 'custom_module'>('ALL');
@@ -66,22 +70,74 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     URL.revokeObjectURL(url);
   }
 
+  function handleExportLibraryBackup() {
+    const blob = new Blob([JSON.stringify({ version: 1, forms }, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pssp-form-library-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportBackupFile(file: File) {
+    try {
+      const parsed = JSON.parse(await file.text());
+      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.forms) ? parsed.forms : [];
+      if (list.length > 0) {
+        await onImportLibrary(list);
+      }
+    } catch {
+      // Ignore malformed JSON files
+    }
+  }
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-[#151515]">Saved Form Library</h2>
           <p className="text-sm text-slate-500">
-            Stored locally in your browser (IndexedDB). Export any form as a PSSP-ready .zip anytime.
+            Stored locally in your browser ($0/month). Export or import a library backup (.json) to share across computers.
           </p>
         </div>
-        <button
-          onClick={onNewForm}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0A65E6] hover:bg-[#0852BD] text-white text-sm font-medium rounded-lg shadow-xs transition"
-        >
-          <Plus className="w-4 h-4" />
-          New Form / Upload
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={importRef}
+            type="file"
+            accept=".json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleImportBackupFile(f);
+              e.target.value = '';
+            }}
+          />
+          <button
+            onClick={() => importRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-[#151515] border border-[#CFCFCF] text-xs font-medium rounded-lg transition"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Import Library
+          </button>
+          <button
+            onClick={handleExportLibraryBackup}
+            disabled={forms.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 disabled:opacity-40 text-[#151515] border border-[#CFCFCF] text-xs font-medium rounded-lg transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export Library
+          </button>
+          <button
+            onClick={onNewForm}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0A65E6] hover:bg-[#0852BD] text-white text-xs font-medium rounded-lg shadow-xs transition"
+          >
+            <Plus className="w-4 h-4" />
+            New Form / Upload
+          </button>
+        </div>
       </div>
 
       {/* Filters */}

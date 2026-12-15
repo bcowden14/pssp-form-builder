@@ -85,17 +85,17 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
     );
     dataJson.custom_form_type_widgets = widgets;
 
-    // Build interactive FieldOverlayBox array for PDFs and scanned images
+    // Build interactive FieldOverlayBox array for PDFs and scanned images (skip section/group headers)
     const fieldBoxes: FieldOverlayBox[] = [];
     suggestions.forEach((s, idx) => {
       const w = widgets[idx];
+      if (w.widget === 'header') return;
       if (s.box) {
         fieldBoxes.push({
           widgetId: w.custom_form_type_widgetsid,
           ...s.box,
         });
       } else if (templateFileType === 'pdf' || previewImageBase64) {
-        // Auto-place cleanly in a 2-column grid for scanned PDFs / images so user can drag & resize
         const col = idx % 2;
         const row = Math.floor(idx / 2);
         fieldBoxes.push({

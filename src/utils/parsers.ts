@@ -1,5 +1,7 @@
 import JSZip from 'jszip';
 import { PDFDocument, PDFCheckBox, PDFDropdown, PDFName, PDFRadioGroup, PDFString, PDFTextField } from 'pdf-lib';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type {
   CustomFormTypeWidget,
   ExtractedFieldSuggestion,
@@ -7,6 +9,10 @@ import type {
   PSSPDataJson,
   TemplateFileType,
 } from '../types/pssp';
+
+if (typeof window !== 'undefined' && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+}
 
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -322,10 +328,112 @@ export function formatFieldLabel(raw: string): string {
     .join(' ');
 }
 
+const UPPER_ACRONYMS = new Set([
+  'VIN', 'DOB', 'SSN', 'OLN', 'ID', 'CFS', 'ZIP', 'MSO', 'MCO', 'PDF', 'CAD', 'RMS', 'JMS', 'ORI', 'N/A', 'US',
+]);
+
+/**
+ * Format printed PDF text (including ALL-CAPS labels like "VEHICLE IDENTIFICATION NUMBER (VIN)"
+ * or "MSO / MCO") into clean Title Case while preserving acronyms and punctuation.
+ */
+export function formatPrintedLabel(raw: string): string {
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+
+  // If mixed case already (not ALL CAPS and not all lowercase), just normalize capitalization of first letter
+  const hasLower = /[a-z]/.test(cleaned);
+  const hasUpper = /[A-Z]/.test(cleaned);
+  if (hasLower && hasUpper) {
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  }
+
+  return cleaned
+    .split(' ')
+    .map((token, idx) => {
+      const m = token.match(/^([^A-Za-z0-9]*)([A-Za-z0-9/]+)([^A-Za-z0-9]*)$/);
+      if (!m) return token;
+      const [, pre, core, post] = m;
+      const up = core.toUpperCase();
+      if (UPPER_ACRONYMS.has(up)) return `${pre}${up}${post}`;
+      const lo = core.toLowerCase();
+      if (idx > 0 && LOWER_WORDS.has(lo)) return `${pre}${lo}${post}`;
+      if (ABBREV_MAP[lo]) return `${pre}${ABBREV_MAP[lo]}${post}`;
+      return `${pre}${lo.charAt(0).toUpperCase() + lo.slice(1)}${post}`;
+    })
+    .join(' ');
+}
+
+interface PdfTextSpan {
+  pageIndex: number;
+  x: number;
+  y: number;
+  h: number;
+  text: string;
+}
+
+/**
+ * Extract printed text spans with normalized (0..1) top-left visual coordinates from a PDF
+ * using pdfjs-dist so fields and checkbox groups inherit their real printed labels.
+ */
+async function extractPdfTextSpans(buf: ArrayBuffer): Promise<PdfTextSpan[]> {
+  try {
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) });
+    const pdf = await loadingTask.promise;
+    const spans: PdfTextSpan[] = [];
+
+    for (let p = 0; p < pdf.numPages; p++) {
+      const page = await pdf.getPage(p + 1);
+      const vp = page.getViewport({ scale: 1 });
+      const tc = await page.getTextContent();
+
+      // Collect raw items and merge adjacent fragments on the same line
+      const raw: { x: number; y: number; h: number; str: string }[] = [];
+      for (const item of tc.items as any[]) {
+        if (!item.str || !item.str.trim()) continue;
+        const [vx, vy] = vp.convertToViewportPoint(item.transform[4], item.transform[5]);
+        raw.push({
+          x: vx / vp.width,
+          y: vy / vp.height,
+          h: (item.height || 10) / vp.height,
+          str: item.str.trim(),
+        });
+      }
+
+      raw.sort((a, b) => (Math.abs(a.y - b.y) > 0.008 ? a.y - b.y : a.x - b.x));
+
+      for (const r of raw) {
+        const prev = spans[spans.length - 1];
+        // Merge numbered section badge like "1" + "INSPECTION INFORMATION"
+        if (
+          prev &&
+          prev.pageIndex === p &&
+          Math.abs(prev.y - r.y) <= 0.008 &&
+          r.x - prev.x < 0.055 &&
+          /^\d{1,2}$/.test(prev.text)
+        ) {
+          prev.text = `${prev.text}. ${r.str}`;
+          continue;
+        }
+        spans.push({ pageIndex: p, x: r.x, y: r.y, h: r.h, text: r.str });
+      }
+    }
+
+    return spans;
+  } catch {
+    return [];
+  }
+}
+
+function getCheckboxGroupPrefix(rawName: string): string | null {
+  const m = rawName.match(/^(.+?)[_-]?\d+$/);
+  return m ? m[1].toLowerCase() : null;
+}
+
 /**
  * Parse a PDF file to detect whether it is a fillable AcroForm PDF or a flat/scanned PDF.
- * Automatically groups AcroForm fields into multi-column rows (row_num / col_num)
- * matching the physical layout of the PDF page, with sequential numeric tags (1, 2, 3...).
+ * Reads the printed PDF text layer via pdfjs-dist so every text field, checkbox option,
+ * checkbox group label (e.g., "VIN Location" -> Dashboard, Door / Pillar, Frame...),
+ * and section heading carries cleanly into both Custom Forms and Custom Modules.
  */
 export async function parsePdfTemplate(file: File): Promise<{
   base64: string;
@@ -341,6 +449,9 @@ export async function parsePdfTemplate(file: File): Promise<{
   const form = pdfDoc.getForm();
   const fields = form.getFields();
 
+  // Extract printed text spans for real label & checkbox-group detection
+  const textSpans = fields.length > 0 ? await extractPdfTextSpans(buf) : [];
+
   // Map each field to its page index and exact visual (CropBox + rotation) normalized 0..1 box
   const pageRefMap = new Map<any, number>();
   pages.forEach((p, idx) => pageRefMap.set(p.ref, idx));
@@ -354,7 +465,6 @@ export async function parsePdfTemplate(file: File): Promise<{
     const crop = page.getCropBox() || page.getMediaBox();
     const rot = ((page.getRotation().angle % 360) + 360) % 360;
 
-    // Position relative to CropBox origin
     const rx = rect.x - crop.x;
     const ry = rect.y - crop.y;
     const rw = rect.width;
@@ -405,10 +515,10 @@ export async function parsePdfTemplate(file: File): Promise<{
     return a.x - b.x;
   });
 
-  // Group into rows where fields share a horizontal band (within 1.8% of page height)
-  const rows: typeof positioned[] = [];
+  // Group into visual rows where fields share a horizontal band (within 1.8% of page height)
+  const visualRows: typeof positioned[] = [];
   for (const item of positioned) {
-    const lastRow = rows[rows.length - 1];
+    const lastRow = visualRows[visualRows.length - 1];
     if (
       lastRow &&
       lastRow[0].pageIdx === item.pageIdx &&
@@ -416,20 +526,178 @@ export async function parsePdfTemplate(file: File): Promise<{
     ) {
       lastRow.push(item);
     } else {
-      rows.push([item]);
+      visualRows.push([item]);
     }
   }
 
-  // Sort each row left-to-right and build ExtractedFieldSuggestion list
+  const usedSpans = new Set<PdfTextSpan>();
+  const findNearestAbove = (pageIndex: number, x: number, y: number, maxDy = 0.032): PdfTextSpan | null => {
+    let best: PdfTextSpan | null = null;
+    let bestScore = Infinity;
+    for (const sp of textSpans) {
+      if (sp.pageIndex !== pageIndex || usedSpans.has(sp)) continue;
+      const dy = y - sp.y;
+      if (dy < 0.001 || dy > maxDy) continue;
+      const dx = Math.abs(sp.x - x);
+      if (dx > 0.065) continue;
+      const score = dy * 2 + dx;
+      if (score < bestScore) {
+        bestScore = score;
+        best = sp;
+      }
+    }
+    return best;
+  };
+
+  const findRightOption = (
+    pageIndex: number,
+    box: { x: number; y: number; width: number; height: number },
+    maxX: number
+  ): PdfTextSpan | null => {
+    const midY = box.y + box.height * 0.85;
+    let best: PdfTextSpan | null = null;
+    let bestDx = Infinity;
+    for (const sp of textSpans) {
+      if (sp.pageIndex !== pageIndex || usedSpans.has(sp)) continue;
+      if (Math.abs(sp.y - midY) > 0.016) continue;
+      const dx = sp.x - (box.x + box.width);
+      if (dx < -0.005 || dx > 0.06) continue;
+      if (sp.x >= maxX - 0.005) continue;
+      if (dx < bestDx) {
+        bestDx = dx;
+        best = sp;
+      }
+    }
+    return best;
+  };
+
   const suggestedFields: ExtractedFieldSuggestion[] = [];
   let seqTag = 1;
+  let hdrCount = 1;
+  let outRowNum = 0;
 
-  rows.forEach((rowItems, rowIdx) => {
+  for (let rIdx = 0; rIdx < visualRows.length; rIdx++) {
+    const rowItems = visualRows[rIdx];
     rowItems.sort((a, b) => a.x - b.x);
+    const pageIdx = rowItems[0].pageIdx;
+    const rowY = rowItems[0].y;
+    const prevRow = rIdx > 0 && visualRows[rIdx - 1][0].pageIdx === pageIdx ? visualRows[rIdx - 1] : null;
+    const prevBottom = prevRow ? prevRow[0].normBox.y + prevRow[0].normBox.height : 0.155;
+
+    // 1. Detect a section heading banner sitting cleanly above this row (e.g., "1. Inspection Information")
+    const sectionCandidates = textSpans.filter(
+      (sp) =>
+        sp.pageIndex === pageIdx &&
+        !usedSpans.has(sp) &&
+        sp.y > prevBottom + 0.006 &&
+        sp.y < rowY - 0.022 &&
+        sp.x <= 0.16 &&
+        sp.text.length >= 4 &&
+        sp.text.length <= 65 &&
+        !sp.text.includes('|')
+    );
+    if (sectionCandidates.length > 0) {
+      // Pick the section header closest above this row (usually numbered or larger font)
+      const sec = sectionCandidates[sectionCandidates.length - 1];
+      usedSpans.add(sec);
+      suggestedFields.push({
+        label: formatPrintedLabel(sec.text),
+        cftw_tag: `hdr_${hdrCount++}`,
+        widget: 'header',
+        required: false,
+        label_position: 'above',
+        row_num: outRowNum++,
+        col_num: 0,
+      });
+    }
+
+    const allCheckboxes = rowItems.every((it) => it.field instanceof PDFCheckBox);
+
+    // 2. If this row is checkboxes, partition into parent checkbox groups (e.g., VIN Location -> Dashboard, Door / Pillar...)
+    if (allCheckboxes) {
+      const groups: (typeof rowItems)[] = [];
+      for (const it of rowItems) {
+        const prefix = getCheckboxGroupPrefix(it.field.getName());
+        const lastGrp = groups[groups.length - 1];
+        const lastPrefix = lastGrp ? getCheckboxGroupPrefix(lastGrp[0].field.getName()) : null;
+        const lastX = lastGrp ? lastGrp[lastGrp.length - 1].x : -1;
+
+        if (lastGrp && ((prefix && prefix === lastPrefix) || (!prefix && it.x - lastX <= 0.16))) {
+          lastGrp.push(it);
+        } else {
+          groups.push([it]);
+        }
+      }
+
+      for (const grp of groups) {
+        const firstBox = grp[0].normBox;
+        const grpLabelSpan = findNearestAbove(pageIdx, firstBox.x, firstBox.y, 0.036);
+        let groupHeading: string | null = null;
+        if (grpLabelSpan) {
+          usedSpans.add(grpLabelSpan);
+          groupHeading = formatPrintedLabel(grpLabelSpan.text);
+        } else {
+          const prefix = getCheckboxGroupPrefix(grp[0].field.getName());
+          if (prefix) groupHeading = formatFieldLabel(prefix);
+        }
+
+        // Emit parent label as a header row directly above its checkboxes
+        if (groupHeading) {
+          suggestedFields.push({
+            label: groupHeading,
+            cftw_tag: `hdr_${hdrCount++}`,
+            widget: 'header',
+            required: false,
+            label_position: 'above',
+            row_num: outRowNum++,
+            col_num: 0,
+          });
+        }
+
+        // Emit each checkbox option on the row directly under its parent label
+        const cbRow = outRowNum++;
+        grp.forEach((item, colIdx) => {
+          const rawName = item.field.getName();
+          const nextInRow = rowItems[rowItems.indexOf(item) + 1];
+          const maxX = nextInRow ? nextInRow.x : 0.99;
+          const optSpan = findRightOption(pageIdx, item.normBox, maxX);
+          let optLabel: string;
+          if (optSpan) {
+            usedSpans.add(optSpan);
+            optLabel = formatPrintedLabel(optSpan.text);
+          } else {
+            optLabel = formatFieldLabel(rawName);
+          }
+
+          suggestedFields.push({
+            label: optLabel,
+            cftw_tag: String(seqTag++),
+            widget: 'yesnochk',
+            required: false,
+            label_position: 'beside',
+            row_num: cbRow,
+            col_num: colIdx,
+            box: item.normBox,
+            sourcePdfFieldName: rawName,
+          });
+        });
+      }
+      continue;
+    }
+
+    // 3. Standard multi-column row (text, date, dropdown, etc.)
+    const curOutRow = outRowNum++;
     rowItems.forEach((item, colIdx) => {
       const { field, normBox } = item;
       const rawName = field.getName();
-      const label = formatFieldLabel(rawName);
+      const aboveSpan = findNearestAbove(pageIdx, normBox.x, normBox.y, 0.032);
+      let label: string;
+      if (aboveSpan) {
+        usedSpans.add(aboveSpan);
+        label = formatPrintedLabel(aboveSpan.text);
+      } else {
+        label = formatFieldLabel(rawName);
+      }
       const tag = String(seqTag++);
 
       let widget = inferWidgetFromLabel(label);
@@ -453,14 +721,14 @@ export async function parsePdfTemplate(file: File): Promise<{
         widget,
         required: false,
         label_position: widget === 'yesnochk' ? 'beside' : 'above',
-        row_num: rowIdx,
+        row_num: curOutRow,
         col_num: colIdx,
         box: normBox,
         dropdownOptions,
         sourcePdfFieldName: rawName,
       });
     });
-  });
+  }
 
   return {
     base64,

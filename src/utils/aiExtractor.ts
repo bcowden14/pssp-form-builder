@@ -28,12 +28,16 @@ export async function extractFieldsWithGeminiAI(
   const prompt = `You are an expert in CentralSquare Public Safety Suite Pro (PSSP) Custom Forms.
 Analyze the attached physical/scanned form document or image and locate EVERY fillable blank line, input box, checkbox, dropdown, date/time, and signature area in reading order (top to bottom, left to right).
 
-IMPORTANT: For each field, return its exact fillable area bounding box as "box_2d": [ymin, xmin, ymax, xmax] where coordinates are integers from 0 to 1000 relative to the page dimensions (0=top/left edge, 1000=bottom/right edge).
+IMPORTANT:
+- For each fillable field, return its exact fillable area bounding box as "box_2d": [ymin, xmin, ymax, xmax] where coordinates are integers from 0 to 1000 relative to the page dimensions (0=top/left edge, 1000=bottom/right edge).
 - Box the BLANK INPUT AREA or CHECKBOX SQUARE where the user writes/checks, NOT the printed label text next to it.
 - Include "page": 0 (0-indexed page number).
 - Use clean Title Case for every "label" (e.g. "Inspection Date", "Vehicle Identification Number (VIN)").
+- CHECKBOX GROUPS: When a printed label has multiple checkboxes underneath it (for example "VIN Location" followed by checkboxes "Dashboard", "Door / Pillar", "Frame", "Other"), emit a "header" entry for the parent label ("VIN Location", with no box_2d) immediately before the checkboxes, and give each checkbox its exact printed option label ("Dashboard", "Door / Pillar", "Frame", "Other") — NEVER numbered names like "VIN Location 0".
+- Also emit "header" entries for major section headings (e.g. "1. Inspection Information").
 
 Choose the most accurate PSSP widget type from:
+- header (section heading or parent label for a group of checkboxes)
 - zlineedit (short text)
 - ztextedit (multi-line text / narrative / comments)
 - zdateedit (date)

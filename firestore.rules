@@ -1,0 +1,192 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Internal team application (Pro Suite Custom Form Builder).
+    // Accounts are provisioned by an administrator in Firebase Console
+    // (Email & Password). All authenticated team members share a
+    // collaborative form library.
+    //
+    // Collection: shared_forms
+    // Document ID: {formId} (client-generated string ID, 1..128 chars)
+    // Fields:
+    //   - id: string (required, immutable, must equal formId, 1..128 chars)
+    //   - name: string (required, 1..300 chars)
+    //   - kind: string (required, enum: 'custom_form' | 'custom_module')
+    //   - moduleName: string (required, 0..200 chars)
+    //   - formTypeLabel: string (required, 0..200 chars)
+    //   - updatedAt: string (required, ISO 8601 date string, 1..64 chars)
+    //   - sourceType: string (required, enum: 'blank' | 'zip' | 'docx' | 'xlsx' | 'pdf_fillable' | 'pdf_flat' | 'image')
+    //   - dataJsonStr: string (required, 1..900000 chars)
+    //   - templateFileName: string | null (required key, 0..300 chars if string)
+    //   - templateFileType: string | null (required key, enum: 'docx' | 'doc' | 'xlsx' | 'xls' | 'pdf' if string)
+    //   - templateBase64: string | null (required key, 0..700000 chars if string)
+    //   - templateChunkCount: int (required, 0..50)
+    //   - previewImageBase64: string | null (required key, 0..200000 chars if string)
+    //   - documentPreviewText: string | null (required key, 0..200000 chars if string)
+    //   - fieldBoxesJson: string | null (required key, 0..200000 chars if string)
+    //   - templateSubtagBindingsJson: string | null (required key, 0..200000 chars if string)
+    //   - notes: string | null (required key, 0..10000 chars if string)
+    //   - updatedByUid: string | null (required key; if non-null must equal request.auth.uid)
+    //   - updatedByEmail: string | null (required key; if non-null must match auth token email when present, <= 320 chars)
+    //
+    // Subcollection: shared_forms/{formId}/chunks
+    // Document ID: {chunkId} (stringified zero-based chunk index)
+    // Fields:
+    //   - index: int (required, 0..50)
+    //   - data: string (required, 1..700000 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() >= 10 &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isNullableString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isValidUpdatedByUid(val) {
+      return val == null || (val is string && val == request.auth.uid);
+    }
+
+    function isValidUpdatedByEmail(val) {
+      return val == null || (
+        val is string &&
+        val.size() <= 320 &&
+        (!('email' in request.auth.token) || val == request.auth.token.email)
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators (called on both create and update)
+    // ===============================================================
+
+    function isValidSharedForm(data, formId) {
+      let allowedFields = [
+        'id',
+        'name',
+        'kind',
+        'moduleName',
+        'formTypeLabel',
+        'updatedAt',
+        'sourceType',
+        'dataJsonStr',
+        'templateFileName',
+        'templateFileType',
+        'templateBase64',
+        'templateChunkCount',
+        'previewImageBase64',
+        'documentPreviewText',
+        'fieldBoxesJson',
+        'templateSubtagBindingsJson',
+        'notes',
+        'updatedByUid',
+        'updatedByEmail'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.id is string &&
+        data.id == formId &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 128 &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 300 &&
+        data.kind in ['custom_form', 'custom_module'] &&
+        data.moduleName is string &&
+        data.moduleName.size() <= 200 &&
+        data.formTypeLabel is string &&
+        data.formTypeLabel.size() <= 200 &&
+        isValidDateString(data.updatedAt) &&
+        data.sourceType in ['blank', 'zip', 'docx', 'xlsx', 'pdf_fillable', 'pdf_flat', 'image'] &&
+        data.dataJsonStr is string &&
+        data.dataJsonStr.size() >= 1 &&
+        data.dataJsonStr.size() <= 900000 &&
+        isNullableString(data.templateFileName, 300) &&
+        (data.templateFileType == null || data.templateFileType in ['docx', 'doc', 'xlsx', 'xls', 'pdf']) &&
+        isNullableString(data.templateBase64, 700000) &&
+        data.templateChunkCount is int &&
+        data.templateChunkCount >= 0 &&
+        data.templateChunkCount <= 50 &&
+        isNullableString(data.previewImageBase64, 200000) &&
+        isNullableString(data.documentPreviewText, 200000) &&
+        isNullableString(data.fieldBoxesJson, 200000) &&
+        isNullableString(data.templateSubtagBindingsJson, 200000) &&
+        isNullableString(data.notes, 10000) &&
+        isValidUpdatedByUid(data.updatedByUid) &&
+        isValidUpdatedByEmail(data.updatedByEmail);
+    }
+
+    function isValidFormChunk(data) {
+      let allowedFields = ['index', 'data'];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.index is int &&
+        data.index >= 0 &&
+        data.index <= 50 &&
+        data.data is string &&
+        data.data.size() >= 1 &&
+        data.data.size() <= 700000;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /shared_forms/{formId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidSharedForm(request.resource.data, formId);
+      allow update: if isAuthenticated() &&
+        areImmutableFieldsUnchanged(['id']) &&
+        isValidSharedForm(request.resource.data, formId);
+      allow delete: if isAuthenticated();
+
+      match /chunks/{chunkId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() &&
+          exists(/databases/$(database)/documents/shared_forms/$(formId)) &&
+          isValidFormChunk(request.resource.data);
+        allow update: if isAuthenticated() &&
+          exists(/databases/$(database)/documents/shared_forms/$(formId)) &&
+          isValidFormChunk(request.resource.data);
+        allow delete: if isAuthenticated();
+      }
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

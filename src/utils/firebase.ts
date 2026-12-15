@@ -1,5 +1,15 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
+import {
+  getAuth,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  type Auth,
+  type User,
+} from 'firebase/auth';
+import { getFirestore, type Firestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyC1o4Vdmi8VaAZN1hVmDXZRx6GkjCZOiAQ',
@@ -11,6 +21,8 @@ const firebaseConfig = {
 };
 
 let appInstance: FirebaseApp | null = null;
+let authInstance: Auth | null = null;
+let dbInstance: Firestore | null = null;
 
 export function isFirebaseConfigured(): boolean {
   return Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
@@ -22,6 +34,52 @@ export function getFirebaseApp(): FirebaseApp | null {
     appInstance = initializeApp(firebaseConfig);
   }
   return appInstance;
+}
+
+export function getFirebaseAuth(): Auth | null {
+  const app = getFirebaseApp();
+  if (!app) return null;
+  if (!authInstance) {
+    authInstance = getAuth(app);
+  }
+  return authInstance;
+}
+
+export function getFirebaseDb(): Firestore | null {
+  const app = getFirebaseApp();
+  if (!app) return null;
+  if (!dbInstance) {
+    dbInstance = getFirestore(app);
+  }
+  return dbInstance;
+}
+
+export function subscribeToAuthState(callback: (user: User | null) => void): () => void {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    callback(null);
+    return () => {};
+  }
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const auth = getFirebaseAuth();
+  if (!auth) throw new Error('Firebase Authentication is not configured.');
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function sendResetEmail(email: string): Promise<void> {
+  const auth = getFirebaseAuth();
+  if (!auth) throw new Error('Firebase Authentication is not configured.');
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function signOutUser(): Promise<void> {
+  const auth = getFirebaseAuth();
+  if (!auth) return;
+  await signOut(auth);
 }
 
 /**

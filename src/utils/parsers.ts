@@ -712,7 +712,10 @@ export async function parsePdfTemplate(file: File): Promise<{
         widget = 'cbocustom';
         dropdownOptions = field.getOptions();
       } else if (field instanceof PDFTextField) {
-        if (field.isMultiline()) widget = 'ztextedit';
+        // Detect multi-line text boxes by PDF flag OR tall box height (>= ~28pt on Letter page)
+        if (field.isMultiline() || normBox.height >= 0.036) {
+          widget = 'ztextedit';
+        }
       }
 
       suggestedFields.push({
@@ -905,6 +908,11 @@ export async function applyPdfLayoutAndTags(
         pdfY = crop.y + crop.height - box.y * crop.height - pdfH;
       }
 
+      const isMultilineBox = w.widget === 'ztextedit' || pdfH >= 28;
+      const targetFontSize = isMultilineBox
+        ? 9
+        : Math.max(7, Math.min(10, Math.round(pdfH * 0.52)));
+
       const existing = box.sourcePdfFieldName ? fieldByName.get(box.sourcePdfFieldName) : undefined;
       if (existing) {
         if (!templateSubtagBindings?.[box.sourcePdfFieldName!]) {
@@ -914,6 +922,15 @@ export async function applyPdfLayoutAndTags(
         if (acroWidget) {
           acroWidget.setRectangle({ x: pdfX, y: pdfY, width: pdfW, height: pdfH });
         }
+        if (existing instanceof PDFTextField) {
+          if (isMultilineBox) {
+            existing.enableMultiline();
+          } else {
+            existing.disableMultiline();
+          }
+          // Replace auto-size (0 Tf) or oversized fonts with an explicit readable font size so text wraps cleanly in Pro Suite
+          existing.setFontSize(targetFontSize);
+        }
       } else {
         // Create new fillable AcroForm field on flat/scanned PDF at the user's exact box!
         try {
@@ -922,7 +939,8 @@ export async function applyPdfLayoutAndTags(
             cb.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
           } else {
             const tf = form.createTextField(cleanTag);
-            if (w.widget === 'ztextedit') tf.enableMultiline();
+            if (isMultilineBox) tf.enableMultiline();
+            tf.setFontSize(targetFontSize);
             tf.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
           }
         } catch {

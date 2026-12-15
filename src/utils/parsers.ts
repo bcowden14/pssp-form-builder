@@ -91,7 +91,7 @@ export function inferWidgetFromLabel(label: string): string {
   if (/\b(amount|cost|value|fee|fine|bond|dollar|\$)\b/.test(l)) return 'zmoneyedit';
   if (/\b(count|number of|rounds|quantity|qty|age)\b/.test(l)) return 'zspinbox';
   if (/\b(defendant|suspect|victim|witness|complainant|name)\b/.test(l)) return 'znamewidgetpersonbusiness';
-  if (/\b(case\s*#|case\s*number|incident\s*#|cfs\s*#)\b/.test(l)) return 'zlabel';
+  if (/\b(case\s*#|case\s*number|incident\s*#|cfs\s*#)\b/.test(l)) return 'zlineedit';
   if (/\b(yes\/no|located|damage|arrested|injured|weapon)\b/.test(l)) return 'yesnocbo';
   return 'zlineedit';
 }
@@ -748,7 +748,7 @@ export async function buildPSSPZip(
     fill_holes: null,
     is_user_visible: null,
     retain_value: null,
-    default_value: dataJson.custom_form_type.name || null,
+    default_value: null,
     system_managed: false,
     system_managed_description: null,
     display_on_screen: false,
@@ -758,24 +758,79 @@ export async function buildPSSPZip(
     char_limit: null,
   };
 
-  const widgetsWithFormTitle = hasFormTitle
-    ? dataJson.custom_form_type_widgets
-    : [formTitleWidget, ...dataJson.custom_form_type_widgets];
-
   const isCustomModule = dataJson.custom_form_type.record_type === 'custom_modules';
+
+  // Guard: zlabel (System Data Item) requires a valid parent-table path and is invalid on Custom Modules
+  const sanitizedWidgets = dataJson.custom_form_type_widgets.map((w) => {
+    if (w.widget === 'zlabel' && (isCustomModule || !w.additional_widget_info?.trim())) {
+      return {
+        ...w,
+        widget: 'zlineedit',
+        additional_widget_info: null,
+        default_value: w.default_value ?? '',
+      };
+    }
+    return w;
+  });
+
+  const widgetsWithFormTitle = hasFormTitle
+    ? sanitizedWidgets
+    : [formTitleWidget, ...sanitizedWidgets];
+
   const rawTag = dataJson.custom_form_type.tag || 'custom_form';
   const finalTag = isCustomModule && !rawTag.startsWith('_custom_') ? `_custom_${rawTag}` : rawTag;
 
+  // Only scalar/supported widget types are valid columns in a Custom Module logscreen_definition
+  const LIST_SCREEN_WIDGETS = new Set([
+    'zlineedit',
+    'zdateedit',
+    'zdatetimeedit',
+    'zfloatedit',
+    'zspinbox',
+    'zmoneyedit',
+    'yesnocbo',
+    'yesnochk',
+    'ztextedit',
+    'sequenceLineEdit',
+    'cbopersonnel',
+    'linktorecord',
+  ]);
+
+  const xmlEsc = (s: string) =>
+    String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
   let logscreenDef = dataJson.custom_form_type.logscreen_definition;
   if (isCustomModule && !logscreenDef) {
-    const fieldXml = widgetsWithFormTitle
-      .filter((w) => w.row_num >= 0)
-      .slice(0, 6)
-      .map(
-        (w, i) =>
-          `\t\t<field h="10" id="${finalTag}.${w.cftw_tag}" interfaces_name="${w.label.replace(/[^A-Za-z0-9]+/g, '_')}" w="10" x="${i}" y="0"/>`
-      )
+    const usedNames = new Set<string>();
+    const listCols = widgetsWithFormTitle
+      .filter((w) => w.row_num >= 0 && LIST_SCREEN_WIDGETS.has(w.widget))
+      .slice(0, 6);
+
+    const fieldXml = listCols
+      .map((w, i) => {
+        let fieldId = `${finalTag}.${w.cftw_tag}`;
+        let iface = w.label.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `Field_${i + 1}`;
+        if (w.widget === 'cbopersonnel') {
+          fieldId += '.lastfirstname';
+          iface = 'Last_First_Name';
+        } else if (w.widget === 'linktorecord') {
+          fieldId += w.additional_widget_info === 'Case' ? '.case_datetime' : '.incident_date_from';
+          iface = w.additional_widget_info === 'Case' ? 'Incident_Start_Date_Time' : 'CFS_Date_Time';
+        }
+        let uniqueIface = iface;
+        let suffix = 2;
+        while (usedNames.has(uniqueIface)) {
+          uniqueIface = `${iface}_${suffix++}`;
+        }
+        usedNames.add(uniqueIface);
+        return `\t\t<field h="10" id="${xmlEsc(fieldId)}" interfaces_name="${xmlEsc(uniqueIface)}" w="10" x="${i}" y="0"/>`;
+      })
       .join('\n');
+
     logscreenDef = `<?xml version="1.0" ?>\n<zreport chart_type="" font_size="8.0" hide_individual_records="False" link_column="None" orientation="landscape" page_break="None" row_spacing="0" show_filters="True" type="list">\n\t<fields>\n${fieldXml}\n\t</fields>\n\t<labels/>\n\t<user_defined_fields/>\n\t<groups/>\n\t<sorts/>\n\t<aggregate_fields/>\n\t<aggregate_labels/>\n\t<charted_value_field/>\n\t<filter>\n\t\t<And/>\n\t</filter>\n</zreport>\n`;
   }
 
@@ -797,7 +852,7 @@ export async function buildPSSPZip(
       ...dataJson.custom_form_type,
       tag: finalTag,
       parenttable: isCustomModule ? 'custom_modules' : dataJson.custom_form_type.parenttable,
-      logscreen_definition: logscreenDef,
+      logscreen_definition: isCustomModule ? logscreenDef : null,
       propertyid:
         dataJson.custom_form_type.propertyid ??
         (templateFileName ? 100001 : null),
@@ -811,12 +866,12 @@ export async function buildPSSPZip(
     custom_form_field_mappings: dataJson.custom_form_field_mappings || [],
   };
 
-  // All 18 reference PSSP exports use compact single-line JSON and STORE compression
+  // All reference PSSP exports use compact single-line JSON, STORE compression, and DOS platform flags
   zip.file('data.json', JSON.stringify(normalizedData));
 
   if (templateFileName && finalTemplateBase64) {
     zip.file(templateFileName, base64ToUint8Array(finalTemplateBase64));
   }
 
-  return zip.generateAsync({ type: 'blob', compression: 'STORE' });
+  return zip.generateAsync({ type: 'blob', compression: 'STORE', platform: 'DOS' });
 }

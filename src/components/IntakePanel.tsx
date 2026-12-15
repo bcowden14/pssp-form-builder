@@ -340,22 +340,25 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Header + AI Key Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+      <div className="cs-card flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5">
         <div>
-          <h2 className="text-lg font-semibold text-[#151515]">Start a New Custom Form or Module</h2>
-          <p className="text-sm text-slate-500">
-            Upload a physical form, fillable PDF, Word document, or existing PSSP .zip export. or start from scratch.
+          <div className="cs-accent-cut mb-2.5" />
+          <h2 className="cs-font-header uppercase text-2xl text-[#151515] leading-tight">
+            Build a Pro Suite Custom Form or Module
+          </h2>
+          <p className="text-sm text-[#333333] mt-1">
+            Upload an agency form (Word, Excel, fillable PDF, or scan), or start from scratch.
           </p>
         </div>
         <button
           onClick={() => setShowKeyInput((v) => !v)}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium border transition ${
+          className={`cs-font-sub inline-flex items-center gap-2 px-3.5 py-2 rounded text-[15px] border transition ${
             apiKey
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-              : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+              : 'bg-white text-[#151515] border-[#CFCFCF] hover:border-[#ED591F]'
           }`}
         >
-          <KeyRound className="w-4 h-4" />
+          <KeyRound className="w-4 h-4 text-[#ED591F]" />
           {apiKey ? 'Gemini AI Key Saved' : 'Set Gemini AI Key (OCR)'}
         </button>
       </div>

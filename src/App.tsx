@@ -7,6 +7,7 @@ import {
   FileCheck2,
 } from 'lucide-react';
 import type { SavedFormRecord } from './types/pssp';
+import { CS_LOGO_LIGHT } from './data/csBrand';
 import {
   deleteFormFromLibrary,
   listSavedForms,
@@ -65,38 +66,33 @@ export default function App() {
     await refreshLibrary();
   }
 
+  const navBtnClass = (active: boolean) =>
+    `cs-font-sub inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-[15px] leading-tight border transition shrink-0 ${
+      active
+        ? 'bg-[#ED591F] border-[#ED591F] text-white font-bold'
+        : 'bg-white border-[#CFCFCF] text-[#151515] hover:border-[#ED591F]'
+    }`;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F6F6] text-[#151515]">
-      {/* CentralSquare Branded Top Navigation */}
-      <header className="bg-[#151515] text-white border-b-2 border-[#ED591F] sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-8 h-8 rounded bg-[#ED591F] flex items-center justify-center shrink-0"
-              aria-hidden="true"
-            >
-              <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#151515]" fill="currentColor">
-                <path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 0h7v7h-7v-7z" />
-              </svg>
-            </div>
-            <div>
-              <div className="font-bold text-sm tracking-wide uppercase leading-tight text-white">
-                CentralSquare <span className="text-[#ED591F] font-normal">|</span> Pro Suite Custom Form Builder
-              </div>
-              <div className="text-[11px] text-[#F6F6F6]/70 leading-tight">
-                Professional Services Workspace • Schema v219
-              </div>
-            </div>
+      {/* Official CentralSquare Professional Services Workspace Header */}
+      <header className="bg-white border-b border-[#CFCFCF] border-t-[3px] border-t-[#ED591F] sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col items-start gap-1">
+            <img
+              src={CS_LOGO_LIGHT}
+              alt="CentralSquare Technologies"
+              className="h-7 w-auto block"
+            />
+            <span className="cs-font-sub text-[11px] tracking-[0.08em] uppercase text-[#666666] leading-none">
+              Professional Services Workspace • Pro Suite Custom Form Builder (Schema v219)
+            </span>
           </div>
 
-          <nav className="flex items-center gap-1 overflow-x-auto">
+          <nav className="flex items-center gap-1.5 overflow-x-auto">
             <button
               onClick={() => setView('intake')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
-                view === 'intake'
-                  ? 'bg-[#0A65E6] text-white'
-                  : 'text-slate-300 hover:bg-[#333333]'
-              }`}
+              className={navBtnClass(view === 'intake')}
             >
               <UploadCloud className="w-4 h-4" />
               Build from Form
@@ -104,48 +100,38 @@ export default function App() {
             <button
               onClick={() => activeForm && setView('editor')}
               disabled={!activeForm}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition disabled:opacity-40 shrink-0 ${
-                view === 'editor'
-                  ? 'bg-[#0A65E6] text-white'
-                  : 'text-slate-300 hover:bg-[#333333]'
-              }`}
+              className={`${navBtnClass(view === 'editor')} disabled:opacity-40 disabled:cursor-not-allowed`}
             >
               <Wrench className="w-4 h-4" />
               Editor
             </button>
             <button
               onClick={() => setView('clone')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
-                view === 'clone'
-                  ? 'bg-[#0A65E6] text-white'
-                  : 'text-slate-300 hover:bg-[#333333]'
-              }`}
+              className={navBtnClass(view === 'clone')}
             >
               <Copy className="w-4 h-4" />
               Clone for Agency
             </button>
             <button
               onClick={() => setView('check')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
-                view === 'check'
-                  ? 'bg-[#0A65E6] text-white'
-                  : 'text-slate-300 hover:bg-[#333333]'
-              }`}
+              className={navBtnClass(view === 'check')}
             >
               <FileCheck2 className="w-4 h-4" />
               Check Export
             </button>
             <button
               onClick={() => setView('library')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
-                view === 'library'
-                  ? 'bg-[#0A65E6] text-white'
-                  : 'text-slate-300 hover:bg-[#333333]'
-              }`}
+              className={navBtnClass(view === 'library')}
             >
               <FolderKanban className="w-4 h-4" />
               Saved Library
-              <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-[#333333] text-slate-200">
+              <span
+                className={`ml-0.5 px-1.5 py-0.5 text-[11px] rounded ${
+                  view === 'library'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#ECECEC] text-[#333333]'
+                }`}
+              >
                 {library.length}
               </span>
             </button>

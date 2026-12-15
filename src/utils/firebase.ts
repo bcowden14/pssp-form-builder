@@ -2,12 +2,12 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyC1o4Vdmi8VaAZN1hVmDXZRx6GkjCZOiAQ',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'pssp-form-builder.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'pssp-form-builder',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'pssp-form-builder.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '215843834222',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:215843834222:web:4284cd2ee1a6bbc9c9997f',
 };
 
 let appInstance: FirebaseApp | null = null;

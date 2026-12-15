@@ -73,30 +73,55 @@ Return ONLY valid JSON with this exact shape:
   ]
 }`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            {
-              inline_data: {
-                mime_type: mimeType,
-                data: fileBase64,
-              },
+  const payload = JSON.stringify({
+    contents: [
+      {
+        parts: [
+          { text: prompt },
+          {
+            inline_data: {
+              mime_type: mimeType,
+              data: fileBase64,
             },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.1,
+          },
+        ],
       },
-    }),
+    ],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      temperature: 0.1,
+    },
   });
+
+  const cleanKey = apiKey.trim();
+  const studioUrl =
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+
+  let response = await fetch(studioUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': cleanKey,
+    },
+    body: payload,
+  });
+
+  // If an AQ.* key is a Vertex AI Express key, automatically retry on aiplatform.googleapis.com
+  if (!response.ok && cleanKey.startsWith('AQ.') && (response.status === 401 || response.status === 403)) {
+    const vertexUrl =
+      'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent';
+    const vertexResp = await fetch(vertexUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cleanKey,
+      },
+      body: payload,
+    });
+    if (vertexResp.ok) {
+      response = vertexResp;
+    }
+  }
 
   if (!response.ok) {
     const errText = await response.text();

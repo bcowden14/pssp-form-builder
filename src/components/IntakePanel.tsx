@@ -377,7 +377,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="AIza..."
+              placeholder="AQ.... or AIza..."
               className="bg-[#333333] border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white w-full sm:w-64 focus:outline-none focus:border-blue-400"
             />
             <button

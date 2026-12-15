@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileArchive,
   FileText,
@@ -7,9 +7,10 @@ import {
   PlusCircle,
   Sparkles,
   Upload,
-  KeyRound,
   AlertCircle,
   Loader2,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import type {
   ExtractedFieldSuggestion,
@@ -32,6 +33,7 @@ import {
   extractFieldsWithGeminiAI,
   getSavedGeminiApiKey,
   saveGeminiApiKey,
+  testGeminiApiKey,
 } from '../utils/aiExtractor';
 
 interface IntakePanelProps {
@@ -44,7 +46,23 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState(() => getSavedGeminiApiKey());
-  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [showKeyInput, setShowKeyInput] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('settings') === '1';
+  });
+  const [testingKey, setTestingKey] = useState(false);
+  const [keyTestResult, setKeyTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowKeyInput((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [pasteText, setPasteText] = useState('');
   const [showPasteBox, setShowPasteBox] = useState(false);
 
@@ -339,7 +357,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
-      {/* Header + AI Key Bar */}
+      {/* Header */}
       <div className="cs-card flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5">
         <div>
           <div className="cs-accent-cut mb-2.5" />
@@ -350,46 +368,72 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
             Upload an agency form (Word, Excel, fillable PDF, or scan), or start from scratch.
           </p>
         </div>
-        <button
-          onClick={() => setShowKeyInput((v) => !v)}
-          className={`cs-font-sub inline-flex items-center gap-2 px-3.5 py-2 rounded text-[15px] border transition ${
-            apiKey
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-              : 'bg-white text-[#151515] border-[#CFCFCF] hover:border-[#ED591F]'
-          }`}
-        >
-          <KeyRound className="w-4 h-4 text-[#ED591F]" />
-          {apiKey ? 'Gemini AI Key Saved' : 'Set Gemini AI Key (OCR)'}
-        </button>
       </div>
 
+      {/* Hidden Admin API Key Settings (opened via ?settings=1 or Ctrl+Shift+K) */}
       {showKeyInput && (
-        <div className="bg-[#151515] text-white p-4 rounded-xl flex flex-col sm:flex-row items-start sm:items-center gap-3">
-          <Sparkles className="w-5 h-5 text-[#ED591F] shrink-0" />
-          <div className="flex-1 text-sm">
-            <div className="font-medium">Gemini Vision API Key (stored locally in your browser)</div>
-            <div className="text-slate-400 text-xs">
-              Used only when extracting fields from scanned/flat PDFs or images. Never sent to any third-party server.
+        <div className="bg-[#151515] text-white p-4 rounded-xl space-y-3 border border-[#333333]">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <Sparkles className="w-5 h-5 text-[#ED591F] shrink-0" />
+            <div className="flex-1 text-sm">
+              <div className="font-medium">Admin OCR Settings: Gemini API Key</div>
+              <div className="text-slate-400 text-xs">
+                Stored locally in this browser. Hidden from the main page (open anytime with ?settings=1 or Ctrl+Shift+K).
+              </div>
+            </div>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                  setKeyTestResult(null);
+                }}
+                placeholder="AQ.... or AIza..."
+                className="bg-[#333333] border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-full sm:w-64 focus:outline-none focus:border-[#0A65E6]"
+              />
+              <button
+                type="button"
+                disabled={testingKey || !apiKey.trim()}
+                onClick={async () => {
+                  saveGeminiApiKey(apiKey);
+                  setTestingKey(true);
+                  setKeyTestResult(null);
+                  const res = await testGeminiApiKey(apiKey);
+                  setKeyTestResult(res);
+                  setTestingKey(false);
+                }}
+                className="px-3 py-1.5 bg-[#0A65E6] hover:bg-[#0852BD] disabled:opacity-40 rounded-lg text-sm font-medium shrink-0"
+              >
+                {testingKey ? 'Testing...' : 'Save & Test'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowKeyInput(false)}
+                title="Close"
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="AQ.... or AIza..."
-              className="bg-[#333333] border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white w-full sm:w-64 focus:outline-none focus:border-blue-400"
-            />
-            <button
-              onClick={() => {
-                saveGeminiApiKey(apiKey);
-                setShowKeyInput(false);
-              }}
-              className="px-3 py-1.5 bg-[#0A65E6] hover:bg-[#0852BD] rounded-lg text-sm font-medium shrink-0"
+
+          {keyTestResult && (
+            <div
+              className={`text-xs px-3 py-2 rounded-lg flex items-center gap-2 ${
+                keyTestResult.ok
+                  ? 'bg-emerald-900/50 border border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-900/50 border border-red-500/40 text-red-200'
+              }`}
             >
-              Save
-            </button>
-          </div>
+              {keyTestResult.ok ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+              )}
+              <span>{keyTestResult.message}</span>
+            </div>
+          )}
         </div>
       )}
 

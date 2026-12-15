@@ -16,6 +16,52 @@ export function saveGeminiApiKey(key: string): void {
 }
 
 /**
+ * Verify a Gemini API key (AQ.* or AIza...) with a minimal generateContent ping.
+ */
+export async function testGeminiApiKey(
+  apiKey: string
+): Promise<{ ok: boolean; endpoint?: string; message: string }> {
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) return { ok: false, message: 'No API key saved.' };
+
+  const payload = JSON.stringify({
+    contents: [{ parts: [{ text: 'Reply with OK' }] }],
+    generationConfig: { maxOutputTokens: 8, temperature: 0 },
+  });
+
+  const studioUrl =
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+  try {
+    const resp = await fetch(studioUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
+      body: payload,
+    });
+    if (resp.ok) {
+      return { ok: true, endpoint: 'Google AI Studio', message: 'Connected to Gemini 2.5 Flash (Google AI Studio).' };
+    }
+    if (cleanKey.startsWith('AQ.') && (resp.status === 401 || resp.status === 403)) {
+      const vertexUrl =
+        'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent';
+      const vResp = await fetch(vertexUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
+        body: payload,
+      });
+      if (vResp.ok) {
+        return { ok: true, endpoint: 'Vertex AI Express', message: 'Connected to Gemini 2.5 Flash (Vertex AI Express).' };
+      }
+      const errTxt = await vResp.text();
+      return { ok: false, message: `Connection failed (${vResp.status}): ${errTxt.slice(0, 160)}` };
+    }
+    const errTxt = await resp.text();
+    return { ok: false, message: `Connection failed (${resp.status}): ${errTxt.slice(0, 160)}` };
+  } catch (err: any) {
+    return { ok: false, message: err?.message || 'Network error while testing Gemini API key.' };
+  }
+}
+
+/**
  * Use Gemini Vision (gemini-2.5-flash) to extract form fields from a scanned PDF or image
  * and map them to Public Safety Suite Pro widget types and sequential numeric tags (1, 2, 3...).
  */

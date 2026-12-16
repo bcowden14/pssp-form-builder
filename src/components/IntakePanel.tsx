@@ -245,6 +245,9 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
             'pdf',
             parsed.base64
           );
+          if (parsed.templateSubtagBindings && Object.keys(parsed.templateSubtagBindings).length > 0) {
+            record.templateSubtagBindings = parsed.templateSubtagBindings;
+          }
           onFormReady(record);
           return;
         }

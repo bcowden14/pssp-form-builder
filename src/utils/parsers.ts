@@ -442,6 +442,7 @@ export async function parsePdfTemplate(file: File): Promise<{
   pageCount: number;
   isFillable: boolean;
   suggestedFields: ExtractedFieldSuggestion[];
+  templateSubtagBindings?: Record<string, string>;
 }> {
   const buf = await file.arrayBuffer();
   const base64 = arrayBufferToBase64(buf);
@@ -573,6 +574,56 @@ export async function parsePdfTemplate(file: File): Promise<{
     return best;
   };
 
+  const findNearestLeft = (pageIdx: number, box: { x: number; y: number; height: number }) => {
+    const centerY = box.y + box.height / 2;
+    let best: (typeof textSpans)[0] | null = null;
+    let bestDist = Infinity;
+    for (const sp of textSpans) {
+      if (sp.pageIndex !== pageIdx || usedSpans.has(sp)) continue;
+      if (Math.abs(sp.y - centerY) > 0.022) continue;
+      const dx = box.x - sp.x;
+      if (dx <= 0.01 || dx > 0.35) continue;
+      if (dx < bestDist) {
+        bestDist = dx;
+        best = sp;
+      }
+    }
+    return best;
+  };
+
+  // Pre-scan for ProSuite parent.subtag PDF fields (e.g. subject.full_name, arrest_date.date, blood_drawer_signature.signature)
+  const parentSubtagMap = new Map<string, Set<string>>();
+  for (const f of fields) {
+    const raw = f.getName();
+    const dot = raw.indexOf('.');
+    if (dot > 0 && dot < raw.length - 1) {
+      const parent = raw.slice(0, dot).trim();
+      const sub = raw.slice(dot + 1).trim().toLowerCase();
+      if (!parentSubtagMap.has(parent)) parentSubtagMap.set(parent, new Set());
+      parentSubtagMap.get(parent)!.add(sub);
+    }
+  }
+
+  const inferParentWidgetFromSubtags = (parent: string, subs: Set<string>): string => {
+    const pLow = parent.toLowerCase();
+    if (subs.has('signature') || pLow.includes('sig')) return 'signaturewidget';
+    if (subs.has('dob') || subs.has('full_name') || subs.has('first_last_name') || subs.has('eyecolor') || subs.has('haircolor') || subs.has('id_oln') || subs.has('id_ssn') || subs.has('race') || subs.has('sex')) {
+      return 'znamewidgetpersonbusiness';
+    }
+    if (subs.has('vin') || subs.has('plate_#') || subs.has('plate_state') || subs.has('make') || subs.has('model')) {
+      return 'zvehiclewidget';
+    }
+    if (subs.has('fulladdress') || (subs.has('street') && (subs.has('city') || subs.has('state') || subs.has('zip')))) {
+      return 'zaddresswidget';
+    }
+    if (subs.has('date') && subs.has('time')) return 'zdatetimeedit';
+    if (subs.has('badge') || subs.has('lastfirstname')) return 'cbopersonnel';
+    return 'zlineedit';
+  };
+
+  const emittedParents = new Set<string>();
+  const templateSubtagBindings: Record<string, string> = {};
+
   const suggestedFields: ExtractedFieldSuggestion[] = [];
   let seqTag = 1;
   let hdrCount = 1;
@@ -584,33 +635,35 @@ export async function parsePdfTemplate(file: File): Promise<{
     const pageIdx = rowItems[0].pageIdx;
     const rowY = rowItems[0].y;
     const prevRow = rIdx > 0 && visualRows[rIdx - 1][0].pageIdx === pageIdx ? visualRows[rIdx - 1] : null;
-    const prevBottom = prevRow ? prevRow[0].normBox.y + prevRow[0].normBox.height : 0.155;
+    const prevBottom = prevRow ? prevRow[0].normBox.y + prevRow[0].normBox.height : 0.12;
 
-    // 1. Detect a section heading banner sitting cleanly above this row (e.g., "1. Inspection Information")
+    // 1. Detect a section heading banner sitting cleanly above this row
     const sectionCandidates = textSpans.filter(
       (sp) =>
         sp.pageIndex === pageIdx &&
         !usedSpans.has(sp) &&
         sp.y > prevBottom + 0.006 &&
-        sp.y < rowY - 0.022 &&
-        sp.x <= 0.16 &&
+        sp.y < rowY - 0.018 &&
+        sp.x <= 0.18 &&
         sp.text.length >= 4 &&
-        sp.text.length <= 65 &&
+        sp.text.length <= 120 &&
         !sp.text.includes('|')
     );
     if (sectionCandidates.length > 0) {
-      // Pick the section header closest above this row (usually numbered or larger font)
       const sec = sectionCandidates[sectionCandidates.length - 1];
       usedSpans.add(sec);
-      suggestedFields.push({
-        label: formatPrintedLabel(sec.text),
-        cftw_tag: `hdr_${hdrCount++}`,
-        widget: 'header',
-        required: false,
-        label_position: 'above',
-        row_num: outRowNum++,
-        col_num: 0,
-      });
+      const cleanedHeading = sec.text.replace(/\s*\([^)]*check appropriate[^)]*\)\s*/i, '').trim();
+      if (cleanedHeading.length >= 3) {
+        suggestedFields.push({
+          label: formatPrintedLabel(cleanedHeading),
+          cftw_tag: `hdr_${hdrCount++}`,
+          widget: 'header',
+          required: false,
+          label_position: 'above',
+          row_num: outRowNum++,
+          col_num: 0,
+        });
+      }
     }
 
     const allCheckboxes = rowItems.every((it) => it.field instanceof PDFCheckBox);
@@ -624,7 +677,7 @@ export async function parsePdfTemplate(file: File): Promise<{
         const lastPrefix = lastGrp ? getCheckboxGroupPrefix(lastGrp[0].field.getName()) : null;
         const lastX = lastGrp ? lastGrp[lastGrp.length - 1].x : -1;
 
-        if (lastGrp && ((prefix && prefix === lastPrefix) || (!prefix && it.x - lastX <= 0.16))) {
+        if (lastGrp && ((prefix && prefix === lastPrefix) || (!prefix && it.x - lastX <= 0.18))) {
           lastGrp.push(it);
         } else {
           groups.push([it]);
@@ -633,7 +686,9 @@ export async function parsePdfTemplate(file: File): Promise<{
 
       for (const grp of groups) {
         const firstBox = grp[0].normBox;
-        const grpLabelSpan = findNearestAbove(pageIdx, firstBox.x, firstBox.y, 0.036);
+        const grpLabelSpan =
+          findNearestAbove(pageIdx, firstBox.x, firstBox.y, 0.036) ||
+          findNearestLeft(pageIdx, firstBox);
         let groupHeading: string | null = null;
         if (grpLabelSpan) {
           usedSpans.add(grpLabelSpan);
@@ -687,22 +742,68 @@ export async function parsePdfTemplate(file: File): Promise<{
       continue;
     }
 
-    // 3. Standard multi-column row (text, date, dropdown, etc.)
-    const curOutRow = outRowNum++;
-    rowItems.forEach((item, colIdx) => {
+    // 3. Standard multi-column row (text, date, dropdown, or mixed checkbox + text)
+    let curOutRow = -1;
+    let emittedInRow = 0;
+
+    rowItems.forEach((item, idx) => {
       const { field, normBox } = item;
       const rawName = field.getName();
-      const aboveSpan = findNearestAbove(pageIdx, normBox.x, normBox.y, 0.032);
-      let label: string;
-      if (aboveSpan) {
-        usedSpans.add(aboveSpan);
-        label = formatPrintedLabel(aboveSpan.text);
-      } else {
-        label = formatFieldLabel(rawName);
-      }
-      const tag = String(seqTag++);
 
-      let widget = inferWidgetFromLabel(label);
+      // Consolidate ProSuite parent.subtag fields (e.g., subject.full_name + subject.dob + subject.street -> 1 parent widget)
+      const dotIdx = rawName.indexOf('.');
+      if (dotIdx > 0 && dotIdx < rawName.length - 1) {
+        const parent = rawName.slice(0, dotIdx).trim();
+        const sub = rawName.slice(dotIdx + 1).trim();
+        const subs = parentSubtagMap.get(parent);
+        if (subs && (subs.size >= 2 || sub.toLowerCase() === 'signature')) {
+          templateSubtagBindings[rawName] = `${parent}.${sub}`;
+          if (emittedParents.has(parent)) {
+            return; // Already emitted the parent widget; PDF field stays bound via templateSubtagBindings
+          }
+          emittedParents.add(parent);
+          if (curOutRow === -1) curOutRow = outRowNum++;
+          const parentWidget = inferParentWidgetFromSubtags(parent, subs);
+          suggestedFields.push({
+            label: formatFieldLabel(parent),
+            cftw_tag: parent,
+            widget: parentWidget,
+            required: false,
+            label_position: 'above',
+            row_num: curOutRow,
+            col_num: emittedInRow++,
+            box: normBox,
+            sourcePdfFieldName: rawName,
+          });
+          return;
+        }
+      }
+
+      if (curOutRow === -1) curOutRow = outRowNum++;
+
+      let label: string;
+      if (field instanceof PDFCheckBox) {
+        const nextInRow = rowItems[idx + 1];
+        const maxX = nextInRow ? nextInRow.x : 0.99;
+        const optSpan = findRightOption(pageIdx, normBox, maxX);
+        if (optSpan) {
+          usedSpans.add(optSpan);
+          label = formatPrintedLabel(optSpan.text);
+        } else {
+          label = formatFieldLabel(rawName);
+        }
+      } else {
+        const aboveSpan = findNearestAbove(pageIdx, normBox.x, normBox.y, 0.032);
+        if (aboveSpan) {
+          usedSpans.add(aboveSpan);
+          label = formatPrintedLabel(aboveSpan.text);
+        } else {
+          label = formatFieldLabel(rawName);
+        }
+      }
+
+      const tag = String(seqTag++);
+      let widget = inferWidgetFromLabel(`${label} ${rawName}`);
       let dropdownOptions: string[] | undefined;
 
       if (field instanceof PDFCheckBox) {
@@ -714,7 +815,6 @@ export async function parsePdfTemplate(file: File): Promise<{
         widget = 'cbocustom';
         dropdownOptions = field.getOptions();
       } else if (field instanceof PDFTextField) {
-        // Detect multi-line text boxes by PDF flag OR tall box height (>= ~28pt on Letter page)
         if (field.isMultiline() || normBox.height >= 0.036) {
           widget = 'ztextedit';
         }
@@ -727,7 +827,7 @@ export async function parsePdfTemplate(file: File): Promise<{
         required: false,
         label_position: widget === 'yesnochk' ? 'beside' : 'above',
         row_num: curOutRow,
-        col_num: colIdx,
+        col_num: emittedInRow++,
         box: normBox,
         dropdownOptions,
         sourcePdfFieldName: rawName,
@@ -740,6 +840,7 @@ export async function parsePdfTemplate(file: File): Promise<{
     pageCount,
     isFillable: fields.length > 0,
     suggestedFields,
+    templateSubtagBindings,
   };
 }
 

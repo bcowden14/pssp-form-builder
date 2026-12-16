@@ -258,7 +258,9 @@ export async function injectDocxTags(
   // 2. Inject top-level widget tags
   for (const w of widgets) {
     if (!w.cftw_tag || !w.label || w.widget === 'header' || w.row_num < 0) continue;
-    const tagPlaceholder = `{${w.cftw_tag}}`;
+    const baseTag = w.cftw_tag.replace(/[\[\]{}]/g, '');
+    const effectiveTag = w.widget === 'signaturewidget' && !baseTag.includes('.') ? `${baseTag}.signature` : baseTag;
+    const tagPlaceholder = `{${effectiveTag}}`;
     if (xml.includes(tagPlaceholder)) {
       injectedCount += 1;
       continue;
@@ -828,7 +830,9 @@ export async function injectXlsxTags(
 
   for (const w of widgets) {
     if (!w.cftw_tag || !w.label || w.widget === 'header' || w.row_num < 0) continue;
-    const placeholder = `{${w.cftw_tag}}`;
+    const baseTag = w.cftw_tag.replace(/[\[\]{}]/g, '');
+    const effectiveTag = w.widget === 'signaturewidget' && !baseTag.includes('.') ? `${baseTag}.signature` : baseTag;
+    const placeholder = `{${effectiveTag}}`;
     if (xml.includes(placeholder)) continue;
     const escaped = w.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`(<t[^>]*>[^<]*${escaped}\\s*:?)(</t>)`, 'i');
@@ -921,7 +925,8 @@ export async function applyPdfLayoutAndTags(
     for (const box of fieldBoxes) {
       const w = widgetById.get(box.widgetId);
       if (!w || w.row_num < 0 || w.widget === 'header') continue;
-      const cleanTag = w.cftw_tag.replace(/[\[\]{}]/g, '');
+      const rawClean = w.cftw_tag.replace(/[\[\]{}]/g, '');
+      const cleanTag = w.widget === 'signaturewidget' && !rawClean.includes('.') ? `${rawClean}.signature` : rawClean;
       const page = pages[box.pageIndex] || pages[0];
       const crop = page.getCropBox() || page.getMediaBox();
       const rot = ((page.getRotation().angle % 360) + 360) % 360;

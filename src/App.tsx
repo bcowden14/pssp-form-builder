@@ -9,8 +9,11 @@ import {
   LogOut,
   Cloud,
   HardDrive,
+  LayoutGrid,
+  Briefcase,
 } from 'lucide-react';
 import type { SavedFormRecord } from './types/pssp';
+import type { ConsultantToolMeta } from './data/consultantTools';
 import { CS_LOGO_LIGHT } from './data/csBrand';
 import {
   deleteFormFromLibrary,
@@ -20,17 +23,22 @@ import {
 } from './utils/libraryStore';
 import { signOutUser, subscribeToAuthState } from './utils/firebase';
 import { LoginScreen } from './components/LoginScreen';
+import { WorkspaceHome } from './components/WorkspaceHome';
+import { ConsultantToolFrame } from './components/ConsultantToolFrame';
 import { IntakePanel } from './components/IntakePanel';
 import { LibraryView } from './components/LibraryView';
 import { FormEditor } from './components/FormEditor';
 import { CheckExportPanel, CloneFormPanel } from './components/CloneAndCheckPanels';
 
-type ActiveView = 'intake' | 'editor' | 'clone' | 'check' | 'library';
+type ActiveSection = 'home' | 'formbuilder' | 'tools';
+type FormBuilderView = 'intake' | 'editor' | 'clone' | 'check' | 'library';
 
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [view, setView] = useState<ActiveView>('intake');
+  const [section, setSection] = useState<ActiveSection>('home');
+  const [formView, setFormView] = useState<FormBuilderView>('intake');
+  const [activeToolId, setActiveToolId] = useState<ConsultantToolMeta['id']>('proqa');
   const [library, setLibrary] = useState<SavedFormRecord[]>([]);
   const [syncStatus, setSyncStatus] = useState<LibrarySyncStatus>('local');
   const [activeForm, setActiveForm] = useState<SavedFormRecord | null>(null);
@@ -55,7 +63,8 @@ export default function App() {
     } else {
       setLibrary([]);
       setActiveForm(null);
-      setView('intake');
+      setSection('home');
+      setFormView('intake');
     }
   }, [user]);
 
@@ -64,7 +73,8 @@ export default function App() {
     const status = await saveFormToLibrary(record);
     setSyncStatus(status);
     await refreshLibrary();
-    setView('editor');
+    setSection('formbuilder');
+    setFormView('editor');
   }
 
   async function handleSaveToLibrary(record: SavedFormRecord) {
@@ -105,11 +115,18 @@ export default function App() {
     return <LoginScreen />;
   }
 
-  const navBtnClass = (active: boolean) =>
+  const topNavBtnClass = (active: boolean) =>
     `cs-font-sub inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-[15px] leading-tight border transition shrink-0 ${
       active
         ? 'bg-[#ED591F] border-[#ED591F] text-white font-bold'
         : 'bg-white border-[#CFCFCF] text-[#151515] hover:border-[#ED591F]'
+    }`;
+
+  const subNavBtnClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition shrink-0 ${
+      active
+        ? 'bg-[#151515] text-white'
+        : 'bg-white border border-[#CFCFCF] text-[#333333] hover:border-[#ED591F]'
     }`;
 
   return (
@@ -117,7 +134,11 @@ export default function App() {
       {/* Official CentralSquare Professional Services Workspace Header */}
       <header className="bg-white border-b border-[#CFCFCF] border-t-[3px] border-t-[#ED591F] sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-col items-start gap-1">
+          <button
+            type="button"
+            onClick={() => setSection('home')}
+            className="flex flex-col items-start gap-1 text-left"
+          >
             <img
               src={CS_LOGO_LIGHT}
               alt="CentralSquare Technologies"
@@ -125,7 +146,7 @@ export default function App() {
             />
             <div className="flex items-center gap-2">
               <span className="cs-font-sub text-[11px] tracking-[0.08em] uppercase text-[#666666] leading-none">
-                Professional Services Workspace • Pro Suite Custom Form Builder (Schema v219)
+                Professional Services Workspace
               </span>
               <span
                 title={
@@ -150,54 +171,30 @@ export default function App() {
                 )}
               </span>
             </div>
-          </div>
+          </button>
 
           <div className="flex items-center gap-2 overflow-x-auto">
             <nav className="flex items-center gap-1.5">
               <button
-                onClick={() => setView('intake')}
-                className={navBtnClass(view === 'intake')}
+                onClick={() => setSection('home')}
+                className={topNavBtnClass(section === 'home')}
               >
-                <UploadCloud className="w-4 h-4" />
-                Build from Form
+                <LayoutGrid className="w-4 h-4" />
+                Workspace Home
               </button>
               <button
-                onClick={() => activeForm && setView('editor')}
-                disabled={!activeForm}
-                className={`${navBtnClass(view === 'editor')} disabled:opacity-40 disabled:cursor-not-allowed`}
+                onClick={() => setSection('formbuilder')}
+                className={topNavBtnClass(section === 'formbuilder')}
               >
                 <Wrench className="w-4 h-4" />
-                Editor
+                Custom Form Builder
               </button>
               <button
-                onClick={() => setView('clone')}
-                className={navBtnClass(view === 'clone')}
+                onClick={() => setSection('tools')}
+                className={topNavBtnClass(section === 'tools')}
               >
-                <Copy className="w-4 h-4" />
-                Clone for Agency
-              </button>
-              <button
-                onClick={() => setView('check')}
-                className={navBtnClass(view === 'check')}
-              >
-                <FileCheck2 className="w-4 h-4" />
-                Check Export
-              </button>
-              <button
-                onClick={() => setView('library')}
-                className={navBtnClass(view === 'library')}
-              >
-                <FolderKanban className="w-4 h-4" />
-                Saved Library
-                <span
-                  className={`ml-0.5 px-1.5 py-0.5 text-[11px] rounded ${
-                    view === 'library'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-[#ECECEC] text-[#333333]'
-                  }`}
-                >
-                  {library.length}
-                </span>
+                <Briefcase className="w-4 h-4" />
+                Consultant Tools
               </button>
             </nav>
 
@@ -221,39 +218,109 @@ export default function App() {
             </div>
           </div>
         </div>
+
+        {/* Form Builder Sub-Navigation Bar */}
+        {section === 'formbuilder' && (
+          <div className="bg-[#F9F9F9] border-t border-[#ECECEC]">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto">
+              <button
+                onClick={() => setFormView('intake')}
+                className={subNavBtnClass(formView === 'intake')}
+              >
+                <UploadCloud className="w-3.5 h-3.5" />
+                Build from Form
+              </button>
+              <button
+                onClick={() => activeForm && setFormView('editor')}
+                disabled={!activeForm}
+                className={`${subNavBtnClass(formView === 'editor')} disabled:opacity-40 disabled:cursor-not-allowed`}
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                Editor
+              </button>
+              <button
+                onClick={() => setFormView('clone')}
+                className={subNavBtnClass(formView === 'clone')}
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Clone for Agency
+              </button>
+              <button
+                onClick={() => setFormView('check')}
+                className={subNavBtnClass(formView === 'check')}
+              >
+                <FileCheck2 className="w-3.5 h-3.5" />
+                Check Export
+              </button>
+              <button
+                onClick={() => setFormView('library')}
+                className={subNavBtnClass(formView === 'library')}
+              >
+                <FolderKanban className="w-3.5 h-3.5" />
+                Saved Library ({library.length})
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
-        {view === 'intake' && <IntakePanel onFormReady={handleFormReady} />}
-        {view === 'clone' && <CloneFormPanel />}
-        {view === 'check' && <CheckExportPanel />}
-        {view === 'library' && (
-          <LibraryView
-            forms={library}
-            onOpen={(rec) => {
-              setActiveForm(rec);
-              setView('editor');
+        {section === 'home' && (
+          <WorkspaceHome
+            savedFormCount={library.length}
+            onOpenFormBuilder={(sub) => {
+              setFormView(sub);
+              setSection('formbuilder');
             }}
-            onDuplicate={handleDuplicate}
-            onDelete={handleDelete}
-            onImportLibrary={async (records) => {
-              for (const rec of records) {
-                if (rec?.id && rec?.dataJson) {
-                  await saveFormToLibrary(rec);
-                }
-              }
-              await refreshLibrary();
+            onOpenConsultantTool={(toolId) => {
+              setActiveToolId(toolId);
+              setSection('tools');
             }}
-            onNewForm={() => setView('intake')}
           />
         )}
-        {view === 'editor' && activeForm && (
-          <FormEditor
-            record={activeForm}
-            onChange={(updated) => setActiveForm(updated)}
-            onSaveToLibrary={handleSaveToLibrary}
+
+        {section === 'tools' && (
+          <ConsultantToolFrame
+            toolId={activeToolId}
+            onSelectTool={(id) => setActiveToolId(id)}
+            onBackHome={() => setSection('home')}
           />
+        )}
+
+        {section === 'formbuilder' && (
+          <>
+            {formView === 'intake' && <IntakePanel onFormReady={handleFormReady} />}
+            {formView === 'clone' && <CloneFormPanel />}
+            {formView === 'check' && <CheckExportPanel />}
+            {formView === 'library' && (
+              <LibraryView
+                forms={library}
+                onOpen={(rec) => {
+                  setActiveForm(rec);
+                  setFormView('editor');
+                }}
+                onDuplicate={handleDuplicate}
+                onDelete={handleDelete}
+                onImportLibrary={async (records) => {
+                  for (const rec of records) {
+                    if (rec?.id && rec?.dataJson) {
+                      await saveFormToLibrary(rec);
+                    }
+                  }
+                  await refreshLibrary();
+                }}
+                onNewForm={() => setFormView('intake')}
+              />
+            )}
+            {formView === 'editor' && activeForm && (
+              <FormEditor
+                record={activeForm}
+                onChange={(updated) => setActiveForm(updated)}
+                onSaveToLibrary={handleSaveToLibrary}
+              />
+            )}
+          </>
         )}
       </main>
     </div>

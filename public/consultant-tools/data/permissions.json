@@ -1,0 +1,237 @@
+{
+ "modules": [
+  {
+   "key": "projects",
+   "label": "Projects",
+   "desc": "See the project list and open projects. Choose what this person can do inside projects below.",
+   "details": [
+    {
+     "key": "projects.create",
+     "label": "Start new projects",
+     "group": "Start and finish"
+    },
+    {
+     "key": "projects.close",
+     "label": "Close and reopen projects",
+     "group": "Start and finish"
+    },
+    {
+     "key": "projects.delete",
+     "label": "Delete projects, training agendas and tracker items",
+     "group": "Start and finish"
+    },
+    {
+     "key": "projects.checklist",
+     "label": "Update checklist items, statuses, notes and agency decisions",
+     "group": "Checklist and guide"
+    },
+    {
+     "key": "projects.packet_types",
+     "label": "Change the packet type of checklist items",
+     "group": "Checklist and guide"
+    },
+    {
+     "key": "projects.export",
+     "label": "Export the provisioning guide, Task Guidance Packet and PDFs",
+     "group": "Checklist and guide"
+    },
+    {
+     "key": "projects.guide_import",
+     "label": "Import a provisioning guide workbook",
+     "group": "Checklist and guide"
+    },
+    {
+     "key": "projects.schedule",
+     "label": "Enter and edit the project schedule",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.issues",
+     "label": "Add and edit project issues",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.issues_delete",
+     "label": "Delete any project issue (people can always delete issues they created)",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.bpr",
+     "label": "Build the business practice review agenda",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.training",
+     "label": "Build and edit training agendas",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.fat",
+     "label": "Run functional acceptance testing",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.golive",
+     "label": "Use the go-live issue tracker",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.config",
+     "label": "Use configuration review",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.pm",
+     "label": "Use the Project Manager Workspace and its documents",
+     "group": "Project work"
+    },
+    {
+     "key": "projects.reports",
+     "label": "Use the list view and generate the PM progress report",
+     "group": "Reports and history"
+    },
+    {
+     "key": "projects.closed",
+     "label": "See the Closed projects archive",
+     "group": "Reports and history"
+    }
+   ]
+  },
+  {
+   "key": "tools",
+   "label": "Consultant Tools",
+   "desc": "Show the Consultant Tools area. Choose which tools this person can open.",
+   "details": [
+    {
+     "key": "tools.proqa",
+     "label": "ProQA Incident Code Generator",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.dropdowns",
+     "label": "Standard Dropdown Lists",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.cfgh",
+     "label": "Config Helpers",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.pdis",
+     "label": "Permission Tool",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.signin",
+     "label": "Sign-In Screen Generator",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.doclib",
+     "label": "Document Library",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.addr",
+     "label": "Common Address Import",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.letterhead",
+     "label": "Letterhead Generator",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.imcconversion",
+     "label": "IMC to Pro Conversion",
+     "group": "Tools"
+    },
+    {
+     "key": "tools.cfgh_manage",
+     "label": "Upload and replace Config Helper files",
+     "group": "Files"
+    }
+   ]
+  },
+  {
+   "key": "training_review",
+   "label": "Training agenda review",
+   "desc": "Show the queue of training agendas waiting for a second consultant.",
+   "details": [
+    {
+     "key": "training_review.approve",
+     "label": "Approve agendas, or ask for changes, on agendas someone else built"
+    },
+    {
+     "key": "training_review.approve_own",
+     "label": "Approve agendas they built themselves"
+    }
+   ]
+  },
+  {
+   "key": "library",
+   "label": "Instruction library",
+   "desc": "Read the in-app instruction library. Needed to build Task Guidance Packets.",
+   "details": [
+    {
+     "key": "library.edit",
+     "label": "Add and edit instruction entries (in the admin console)"
+    },
+    {
+     "key": "library.delete",
+     "label": "Delete instruction entries"
+    }
+   ]
+  },
+  {
+   "key": "releasenotes",
+   "label": "Release notes",
+   "desc": "Write and publish What's new entries. Everyone can read them.",
+   "details": []
+  },
+  {
+   "key": "feedback",
+   "label": "Feedback inbox",
+   "desc": "Read and triage the problems and suggestions people send in. Everyone can send feedback.",
+   "details": []
+  },
+  {
+   "key": "admin",
+   "label": "Admin console",
+   "desc": "Open the admin console. Choose which parts of it this person can use.",
+   "details": [
+    {
+     "key": "admin.users",
+     "label": "Create, invite, suspend and remove people, and reset passwords",
+     "group": "People"
+    },
+    {
+     "key": "admin.permissions",
+     "label": "Change other people's permissions (only ones they hold themselves)",
+     "group": "People"
+    },
+    {
+     "key": "admin.tools",
+     "label": "Turn tools on, off or Beta for everyone",
+     "group": "Workspace"
+    },
+    {
+     "key": "admin.site",
+     "label": "Maintenance mode, read-only mode, open sign-up and the banner",
+     "group": "Workspace"
+    },
+    {
+     "key": "admin.import",
+     "label": "Import data from an export file",
+     "group": "Workspace"
+    },
+    {
+     "key": "admin.audit",
+     "label": "See the audit log and workspace activity",
+     "group": "Records"
+    }
+   ]
+  }
+ ]
+}

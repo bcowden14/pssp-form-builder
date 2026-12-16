@@ -1,0 +1,11 @@
+[
+  {"id":"proqa","title":"ProQA Incident Code Generator","default":"active"},
+  {"id":"dropdowns","title":"Standard Dropdown Lists","default":"active"},
+  {"id":"cfgh","title":"Config Helpers","default":"active"},
+  {"id":"pdis","title":"Permission Tool","default":"beta"},
+  {"id":"signin","title":"Sign-In Screen Generator","default":"beta"},
+  {"id":"doclib","title":"Document Library","default":"active"},
+  {"id":"addr","title":"Common Address Import","default":"active"},
+  {"id":"letterhead","title":"Letterhead Generator","default":"beta"},
+  {"id":"imcconversion","title":"IMC to Pro Conversion","default":"beta"}
+]

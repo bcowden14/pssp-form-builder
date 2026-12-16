@@ -1,0 +1,525 @@
+{
+ "cats": [
+  "CAD",
+  "Cases and Portal",
+  "Configuration Guides",
+  "Implementation",
+  "Security and Permissions",
+  "User Guides"
+ ],
+ "docs": [
+  {
+   "id": "unit-recs",
+   "file": "Unit_Recommendations_Guide.pdf",
+   "title": "Unit Recommendations and Run Cards",
+   "cat": "CAD",
+   "pages": 9,
+   "updated": "Updated October 2026",
+   "desc": "How Public Safety Suite Professional CAD recommends units for a call using run cards, map layers, and responder slots, with setup steps and troubleshooting.",
+   "topics": [
+    "run cards",
+    "unit recommendation",
+    "map layers",
+    "responder requirements",
+    "routing",
+    "ETA",
+    "recommendation priority",
+    "unit specialties",
+    "stations",
+    "response modes"
+   ],
+   "sections": [
+    "Overview: where, what, and who",
+    "Set up Unit Recommendation (required and optional steps)",
+    "Run card configuration and fields",
+    "Responder requirements and override polygon run cards",
+    "Using Unit Recommendation in CAD (Rec. Units tab)",
+    "Map layers and routing",
+    "Troubleshooting checklist"
+   ],
+   "size": 589172,
+   "updatedOn": "2026-10-01"
+  },
+  {
+   "id": "discipline-cad",
+   "file": "Discipline_Specific_CAD_Guide.pdf",
+   "title": "Discipline-Specific CAD",
+   "cat": "CAD",
+   "pages": 7,
+   "updated": "Updated October 2026",
+   "desc": "Optimizes CAD and Mobile CAD for agencies that divide dispatch and response work across Law, Fire, and EMS, including the five configuration areas.",
+   "topics": [
+    "law",
+    "fire",
+    "EMS",
+    "disciplines",
+    "command log",
+    "response times",
+    "Mobile CAD",
+    "ProQA",
+    "uses_disciplines",
+    "primary discipline",
+    "unit types"
+   ],
+   "sections": [
+    "Overview and who should use it",
+    "Features in CAD: call details, command log, response times",
+    "Features in Mobile CAD",
+    "Configuration: global settings, incident codes, ProQA, unit types, CFS configuration",
+    "Configuration quick reference"
+   ],
+   "size": 1137636,
+   "updatedOn": "2026-10-01"
+  },
+  {
+   "id": "permissions",
+   "file": "Pro_Suite_Permissions_Guide.pdf",
+   "title": "Permissions Getting Started Guide",
+   "cat": "Security and Permissions",
+   "pages": 34,
+   "updated": "September 2026",
+   "desc": "Plain-language permission reference, best practices for layered personnel groups, and starter permission sets for common public safety roles.",
+   "topics": [
+    "permissions",
+    "personnel groups",
+    "cross permissions",
+    "roles",
+    "dispatcher",
+    "officer",
+    "supervisor",
+    "custodian",
+    "command staff",
+    "jail",
+    "NCIC",
+    "sealing",
+    "audit"
+   ],
+   "sections": [
+    "1. About this guide",
+    "2. How permissions work",
+    "3. Permission reference by area (CAD, cases, property, jail, personnel, admin, financial)",
+    "4. Best practices and common pitfalls",
+    "5. Starter permission sets by role",
+    "6. Rollout and maintenance checklist"
+   ],
+   "size": 580966,
+   "updatedOn": "2026-09-30"
+  },
+  {
+   "id": "attorney-case-view",
+   "file": "Attorney_Case_View_Setup_Guide.pdf",
+   "title": "Configuring Attorney Case View",
+   "cat": "Cases and Portal",
+   "pages": 9,
+   "updated": "",
+   "desc": "System administrator setup guide for giving approved attorneys secure, read-only access to case reports through the Pro Portal.",
+   "topics": [
+    "attorney",
+    "portal",
+    "case print preset",
+    "personnel group",
+    "workflow rule",
+    "evidence request",
+    "notification recurrence",
+    "states attorney",
+    "prosecutor"
+   ],
+   "sections": [
+    "Step 1: Grant portal access",
+    "Step 2: Create a personnel group",
+    "Step 3: Configure the Attorney Portal View",
+    "Step 4: Configure the case print preset",
+    "Step 5: Set the default preset",
+    "Step 6: Set up evidence request notifications",
+    "Sending a case to Attorney Case View",
+    "Setup checklist"
+   ],
+   "size": 322338
+  },
+  {
+   "id": "aws-workspaces",
+   "file": "CentralSquare_AWS_WorkSpaces_Onboarding.pdf",
+   "title": "AWS WorkSpaces and Pre-Production Onboarding",
+   "cat": "Implementation",
+   "pages": 5,
+   "updated": "",
+   "desc": "Quickstart for the two implementation environments, config-0 on AWS WorkSpaces and Pre-Production, and how agency teams get access to each.",
+   "topics": [
+    "config-0",
+    "workspaces",
+    "pre-production",
+    "registration code",
+    "training",
+    "BPR",
+    "go-live",
+    "access",
+    "installation package"
+   ],
+   "sections": [
+    "Overview: two environments, two purposes",
+    "AWS WorkSpaces (config-0): what it is and how to get access",
+    "Pre-Production environment: what it is and how to get access",
+    "Quick reference comparison",
+    "Frequently asked questions"
+   ],
+   "size": 736313
+  },
+  {
+   "id": "cad-and-mapping-configuration-guide",
+   "file": "Public_Safety_Suite_Pro_CAD_and_Mapping_Configuration_Guide.pdf",
+   "title": "CAD & Mapping Configuration Guide",
+   "cat": "Configuration Guides",
+   "pages": 92,
+   "updated": "",
+   "desc": "Instructions for configuring the CAD & Mapping module in Public Safety Suite Professional.",
+   "topics": [
+    "cad & mapping",
+    "configuration"
+   ],
+   "sections": [],
+   "size": 2305697,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "civil-configuration-guide",
+   "file": "Public_Safety_Suite_Pro_Civil_Configuration_Guide.pdf",
+   "title": "Civil Configuration Guide",
+   "cat": "Configuration Guides",
+   "pages": 22,
+   "updated": "",
+   "desc": "Instructions for configuring the Civil module in Public Safety Suite Professional.",
+   "topics": [
+    "civil",
+    "configuration"
+   ],
+   "sections": [
+    "Financial configurations",
+    "Civil drop-down list items",
+    "Completion reasons",
+    "Civil involvement defaults",
+    "Civil involvement types",
+    "Civil zones",
+    "Deposit balance filters",
+    "Return types",
+    "Service types",
+    "Dashboard parts",
+    "Execution categories",
+    "Misc. settings",
+    "Civil case custom forms",
+    "Civil papers custom forms",
+    "Civil papers receipt custom forms",
+    "Execution commission schedules",
+    "Execution custom forms",
+    "Execution interest defaults",
+    "Execution receipt custom forms",
+    "Return sticker types",
+    "Sheriff's sales Portal rules",
+    "Vehicle sales custom forms",
+    "Vehicle sales receipt custom forms"
+   ],
+   "size": 1253074,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "custom-fields-configuration-guide",
+   "file": "Public_Safety_Suite_Pro_Custom_Fields_Configuration_Guide.pdf",
+   "title": "Custom Fields Configuration Guide",
+   "cat": "Configuration Guides",
+   "pages": 10,
+   "updated": "",
+   "desc": "Instructions for configuring custom fields, field groups, and field group assignments in Public Safety Suite Professional.",
+   "topics": [
+    "custom fields",
+    "configuration"
+   ],
+   "sections": [
+    "Custom fields",
+    "Modules and windows supporting custom fields",
+    "Custom field groups",
+    "Custom field group assignments"
+   ],
+   "size": 1175982,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "custom-modules-configuration-guide",
+   "file": "Public_Safety_Suite_Pro_Custom_Modules_Configuration_Guide.pdf",
+   "title": "Custom Modules Configuration Guide",
+   "cat": "Configuration Guides",
+   "pages": 11,
+   "updated": "",
+   "desc": "Instructions for creating and configuring custom modules in Public Safety Suite Professional.",
+   "topics": [
+    "custom modules",
+    "configuration"
+   ],
+   "sections": [
+    "Adding a custom module",
+    "Configuring the custom module log",
+    "Changing the form title",
+    "Mapping historical custom modules",
+    "Exporting a custom module",
+    "Adding a custom module template",
+    "Importing a custom module"
+   ],
+   "size": 1249760,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "financial-configuration-guide",
+   "file": "Public_Safety_Suite_Pro_Financial_Configuration_Guide.pdf",
+   "title": "Financial Configuration Guide",
+   "cat": "Configuration Guides",
+   "pages": 34,
+   "updated": "",
+   "desc": "Instructions for configuring the Financial module in Public Safety Suite Professional.",
+   "topics": [
+    "financial",
+    "configuration"
+   ],
+   "sections": [],
+   "size": 1319381,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "mobile-cad-configuration-guide",
+   "file": "Public_Safety_Suite_Pro_Mobile_CAD_Configuration_Guide.pdf",
+   "title": "Mobile CAD Configuration Guide",
+   "cat": "Configuration Guides",
+   "pages": 12,
+   "updated": "",
+   "desc": "Instructions for configuring the Mobile CAD module in Public Safety Suite Professional.",
+   "topics": [
+    "mobile cad",
+    "configuration"
+   ],
+   "sections": [
+    "Adding a Mobile CAD template",
+    "Configuring the Mobile CAD command bar",
+    "Configuring Mobile CAD windows",
+    "Configuring the Mobile CAD header",
+    "Configuring the Mobile CAD CFS assignment actions",
+    "Configuring the Mobile CAD CFS tabs",
+    "Configuring Mobile CAD state/NCIC queries",
+    "Configuring the Mobile CAD map",
+    "Configuring Mobile CAD fonts",
+    "Assigning a Mobile CAD template to personnel"
+   ],
+   "size": 1193000,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "property-and-evidence-configuration-guide",
+   "file": "Public_Safety_Suite_Pro_Property_and_Evidence_Configuration_Guide.pdf",
+   "title": "Property & Evidence Configuration Guide",
+   "cat": "Configuration Guides",
+   "pages": 15,
+   "updated": "",
+   "desc": "Instructions for configuring the Property & Evidence module in Public Safety Suite Professional.",
+   "topics": [
+    "property & evidence",
+    "configuration"
+   ],
+   "sections": [
+    "Property/evidence access tags",
+    "Property/evidence article makes",
+    "Property/evidence article subtypes",
+    "Property/evidence article types",
+    "Property/evidence drug types",
+    "Property/evidence firearm makes",
+    "Property/evidence firearm models",
+    "Property/evidence firearm type",
+    "Intel property/evidence custom forms",
+    "Property/evidence locations",
+    "Property/evidence custom forms",
+    "Property/evidence recovered locations",
+    "Property/evidence security types"
+   ],
+   "size": 1208349,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "agency-administration-user-guide",
+   "file": "Public_Safety_Suite_Pro_Agency_Administration_User_Guide.pdf",
+   "title": "Agency Administration User Guide",
+   "cat": "User Guides",
+   "pages": 32,
+   "updated": "",
+   "desc": "End user guide for the Agency Administration module in Public Safety Suite Professional.",
+   "topics": [
+    "agency administration",
+    "user guide"
+   ],
+   "sections": [],
+   "size": 1292508,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "basics-user-guide",
+   "file": "Public_Safety_Suite_Pro_Basics_User_Guide.pdf",
+   "title": "Basics User Guide",
+   "cat": "User Guides",
+   "pages": 96,
+   "updated": "",
+   "desc": "End user guide for the Basics module in Public Safety Suite Professional.",
+   "topics": [
+    "basics",
+    "user guide"
+   ],
+   "sections": [],
+   "size": 2043480,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "cad-and-mapping-user-guide",
+   "file": "Public_Safety_Suite_Pro_CAD_and_Mapping_User_Guide.pdf",
+   "title": "CAD & Mapping User Guide",
+   "cat": "User Guides",
+   "pages": 83,
+   "updated": "",
+   "desc": "End user guide for the CAD & Mapping module in Public Safety Suite Professional.",
+   "topics": [
+    "cad & mapping",
+    "user guide"
+   ],
+   "sections": [],
+   "size": 3198240,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "civil-user-guide",
+   "file": "Public_Safety_Suite_Pro_Civil_User_Guide.pdf",
+   "title": "Civil User Guide",
+   "cat": "User Guides",
+   "pages": 47,
+   "updated": "",
+   "desc": "End user guide for the Civil module in Public Safety Suite Professional.",
+   "topics": [
+    "civil",
+    "user guide"
+   ],
+   "sections": [],
+   "size": 1392611,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "financial-user-guide",
+   "file": "Public_Safety_Suite_Pro_Financial_User_Guide.pdf",
+   "title": "Financial User Guide",
+   "cat": "User Guides",
+   "pages": 54,
+   "updated": "",
+   "desc": "End user guide for the Financial module in Public Safety Suite Professional.",
+   "topics": [
+    "financial",
+    "user guide"
+   ],
+   "sections": [],
+   "size": 1489650,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "personnel-user-guide",
+   "file": "Public_Safety_Suite_Pro_Personnel_User_Guide.pdf",
+   "title": "Personnel User Guide",
+   "cat": "User Guides",
+   "pages": 49,
+   "updated": "",
+   "desc": "End user guide for the Personnel module in Public Safety Suite Professional.",
+   "topics": [
+    "personnel",
+    "user guide"
+   ],
+   "sections": [],
+   "size": 1403036,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "reporting-user-guide",
+   "file": "Public_Safety_Suite_Pro_Reporting_User_Guide.pdf",
+   "title": "Reporting User Guide",
+   "cat": "User Guides",
+   "pages": 20,
+   "updated": "",
+   "desc": "End user guide for Reporting, the custom report generator in Public Safety Suite Professional, including recurring reports and interfaces.",
+   "topics": [
+    "reporting",
+    "user guide"
+   ],
+   "sections": [
+    "Reporting components",
+    "Reports: adding a report, fields, filters, charts, sharing, and Dashboard parts",
+    "Selecting favorite reports",
+    "Recurring reports",
+    "Interfaces window"
+   ],
+   "size": 1599938,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "basics-configuration-guide",
+   "file": "Public_Safety_Suite_Pro_Basics_Configuration_Guide.pdf",
+   "title": "Basics Configuration Guide",
+   "cat": "Configuration Guides",
+   "pages": 111,
+   "updated": "",
+   "desc": "Administrator guide for configuring the Basics module in Public Safety Suite Professional: drop-down lists, email types, instant messaging rooms, list columns, addresses, merging names and vehicles, modus operandi, money types and mugshot types.",
+   "topics": [
+    "basics",
+    "configuration guide",
+    "drop-down lists",
+    "address import",
+    "merge names",
+    "merge vehicles",
+    "modus operandi",
+    "mugshot types"
+   ],
+   "sections": [],
+   "size": 3721667,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "mobile-cad-user-guide",
+   "file": "Public_Safety_Suite_Pro_Mobile_CAD_User_Guide.pdf",
+   "title": "Mobile CAD User Guide",
+   "cat": "User Guides",
+   "pages": 162,
+   "updated": "",
+   "desc": "End user guide for Mobile CAD in Public Safety Suite Professional: working a call for service from the vehicle, CFS tabs, commands, CAD windows and templates, paging, and the web map.",
+   "topics": [
+    "mobile cad",
+    "user guide",
+    "CFS tabs",
+    "CAD windows",
+    "paging",
+    "traffic stop",
+    "web map"
+   ],
+   "sections": [],
+   "size": 3321889,
+   "updatedOn": "2026-05-28"
+  },
+  {
+   "id": "records-user-guide",
+   "file": "Public_Safety_Suite_Pro_Records_User_Guide.pdf",
+   "title": "Records User Guide",
+   "cat": "User Guides",
+   "pages": 105,
+   "updated": "",
+   "desc": "End user guide for the Records module in Public Safety Suite Professional: permits, tow calls, pawn property, sex offenders, master record notes, merging records, and case reports.",
+   "topics": [
+    "records",
+    "user guide",
+    "case reports",
+    "tow calls",
+    "pistol permits",
+    "pawn property",
+    "sex offenders",
+    "merge records"
+   ],
+   "sections": [],
+   "size": 1663715,
+   "updatedOn": "2026-05-28"
+  }
+ ]
+}

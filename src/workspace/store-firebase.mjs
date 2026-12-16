@@ -218,12 +218,83 @@ function createFirestoreStore(db, auth) {
   };
 }
 
+function waitForSecurityNotice(auth, user) {
+  const key = 'cst_security_notice_ack_' + (user && user.uid ? user.uid : 'anon');
+  try {
+    if (sessionStorage.getItem(key) === '1') return Promise.resolve();
+  } catch (e) {}
+
+  return new Promise((resolve) => {
+    const p1 = h('p', {
+      style: 'margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink,#1b2430);',
+      text: 'This workspace is provided solely as an internal resource for tracking projects and supporting customer implementations.',
+    });
+    const p2 = h(
+      'div',
+      {
+        style:
+          'margin:0 0 14px;padding:12px 14px;border-radius:8px;background:rgba(198,40,40,0.07);border-left:4px solid #c62828;font-size:13.5px;line-height:1.55;color:var(--ink,#1b2430);',
+      },
+      [
+        h('strong', { style: 'display:block;margin-bottom:4px;color:#b71c1c;', text: 'Strict Prohibition — CJI & PII' }),
+        document.createTextNode(
+          'All users are strictly prohibited from entering, uploading, or storing Criminal Justice Information (CJI) or Personally Identifiable Information (PII) anywhere in this system—including checklists, notes, issue logs, schedules, agendas, or custom forms.'
+        ),
+      ]
+    );
+    const p3 = h('p', {
+      style: 'margin:0 0 18px;font-size:13px;line-height:1.5;color:var(--muted,#5a6577);',
+      text: 'By continuing, you acknowledge these restrictions and agree to use this system strictly for internal project tracking and implementation support.',
+    });
+
+    const agreeBtn = h('button', {
+      type: 'button',
+      class: 'btn primary auth-go',
+      text: 'I Understand & Agree',
+    });
+    const outBtn = h('button', {
+      type: 'button',
+      class: 'btn quiet',
+      style: 'margin-top:8px;width:100%;',
+      text: 'Sign out',
+    });
+
+    const sh = authShell(
+      'Acceptable Use & Data Security Notice',
+      'Please review and acknowledge before accessing the workspace.',
+      [p1, p2, p3, agreeBtn, outBtn]
+    );
+    sh.wrap.id = 'cst-security-notice';
+    sh.wrap.setAttribute('role', 'dialog');
+    sh.wrap.setAttribute('aria-modal', 'true');
+    sh.wrap.setAttribute('aria-label', 'Acceptable Use and Data Security Notice');
+
+    agreeBtn.onclick = () => {
+      try {
+        sessionStorage.setItem(key, '1');
+      } catch (e) {}
+      sh.wrap.remove();
+      resolve();
+    };
+    outBtn.onclick = () => {
+      try {
+        sessionStorage.removeItem(key);
+      } catch (e) {}
+      signOut(auth).then(() => location.reload());
+    };
+
+    document.body.appendChild(sh.wrap);
+    agreeBtn.focus();
+  });
+}
+
 const NS = (window.CST = window.CST || {});
 NS.startFirebaseRuntime = async function (cfg) {
   const app = initializeApp(cfg.firebaseConfig);
   const auth = getAuth(app);
   const db = getFirestore(app);
   const user = await waitForFirebaseUser(auth);
+  await waitForSecurityNotice(auth, user);
 
   function nameFromEmail(em) {
     const local = String(em || '').split('@')[0] || '';
@@ -299,6 +370,11 @@ NS.startFirebaseRuntime = async function (cfg) {
   }
   if (nb) {
     nb.hidden = false;
-    nb.onclick = () => signOut(auth).then(() => location.reload());
+    nb.onclick = () => {
+      try {
+        sessionStorage.removeItem('cst_security_notice_ack_' + (user && user.uid ? user.uid : 'anon'));
+      } catch (e) {}
+      signOut(auth).then(() => location.reload());
+    };
   }
 };

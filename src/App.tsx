@@ -34,9 +34,10 @@ type ActiveSection = 'home' | 'formbuilder' | 'tools';
 type FormBuilderView = 'intake' | 'editor' | 'clone' | 'check' | 'library';
 
 export default function App() {
+  const isEmbeddedInWorkspace = typeof window !== 'undefined' && window.self !== window.top;
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [section, setSection] = useState<ActiveSection>('home');
+  const [section, setSection] = useState<ActiveSection>(isEmbeddedInWorkspace ? 'formbuilder' : 'home');
   const [formView, setFormView] = useState<FormBuilderView>('intake');
   const [activeToolId, setActiveToolId] = useState<ConsultantToolMeta['id']>('proqa');
   const [library, setLibrary] = useState<SavedFormRecord[]>([]);
@@ -133,6 +134,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F6F6F6] text-[#151515]">
       {/* Official CentralSquare Professional Services Workspace Header */}
       <header className="bg-white border-b border-[#CFCFCF] border-t-[3px] border-t-[#ED591F] sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+        {!isEmbeddedInWorkspace && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
@@ -218,6 +220,7 @@ export default function App() {
             </div>
           </div>
         </div>
+        )}
 
         {/* Form Builder Sub-Navigation Bar */}
         {section === 'formbuilder' && (

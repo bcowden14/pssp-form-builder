@@ -3,7 +3,7 @@
     "rules": "firestore.rules"
   },
   "hosting": {
-    "public": "dist",
+    "public": "workspace-dist",
     "ignore": [
       "firebase.json",
       "**/.*",

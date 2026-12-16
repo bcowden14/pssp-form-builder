@@ -41,6 +41,16 @@ service cloud.firestore {
     //   - index: int (required, 0..50)
     //   - data: string (required, 1..700000 chars)
     //
+    // Collection: workspace_docs
+    // Document ID: {docId} (client-generated document key for Professional Services Workspace)
+    // Fields:
+    //   - path: string (required, 1..500 chars)
+    //   - parent: string (required, 0..500 chars)
+    //   - id: string (required, immutable, 1..300 chars)
+    //   - dataJson: string (required, 1..950000 chars)
+    //   - updatedAt: string (required, 1..64 chars)
+    //   - updatedByUid: string (required, must equal request.auth.uid)
+    //
     // ===============================================================
 
     // ===============================================================
@@ -160,6 +170,36 @@ service cloud.firestore {
         data.data.size() <= 700000;
     }
 
+    function isValidWorkspaceDoc(data) {
+      let allowedFields = [
+        'path',
+        'parent',
+        'id',
+        'dataJson',
+        'updatedAt',
+        'updatedByUid'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.path is string &&
+        data.path.size() >= 1 &&
+        data.path.size() <= 500 &&
+        data.parent is string &&
+        data.parent.size() <= 500 &&
+        data.id is string &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 300 &&
+        data.dataJson is string &&
+        data.dataJson.size() >= 1 &&
+        data.dataJson.size() <= 950000 &&
+        data.updatedAt is string &&
+        data.updatedAt.size() >= 1 &&
+        data.updatedAt.size() <= 64 &&
+        data.updatedByUid is string &&
+        data.updatedByUid == request.auth.uid;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -182,6 +222,15 @@ service cloud.firestore {
           isValidFormChunk(request.resource.data);
         allow delete: if isAuthenticated();
       }
+    }
+
+    match /workspace_docs/{docId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidWorkspaceDoc(request.resource.data);
+      allow update: if isAuthenticated() &&
+        areImmutableFieldsUnchanged(['id']) &&
+        isValidWorkspaceDoc(request.resource.data);
+      allow delete: if isAuthenticated();
     }
 
     // Default deny for all other paths

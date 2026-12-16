@@ -64,7 +64,7 @@ export default function App() {
     } else {
       setLibrary([]);
       setActiveForm(null);
-      setSection('home');
+      setSection(isEmbeddedInWorkspace ? 'formbuilder' : 'home');
       setFormView('intake');
     }
   }, [user]);

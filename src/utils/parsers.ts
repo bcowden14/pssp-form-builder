@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { PDFDocument, PDFCheckBox, PDFDropdown, PDFName, PDFRadioGroup, PDFString, PDFTextField } from 'pdf-lib';
+import { PDFDocument, PDFCheckBox, PDFDict, PDFDropdown, PDFName, PDFRadioGroup, PDFString, PDFTextField } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type {
@@ -844,6 +844,51 @@ export async function injectXlsxTags(
 }
 
 /**
+ * ProSuite requires PDF checkbox Export Value to be lowercase "yes" (not pdf-lib's default "Yes" or "On").
+ * Renames the on-state key in each widget's /AP /N (and /D) dictionary to /yes, ensures a checkmark style,
+ * and initializes the checkbox to unchecked (/Off).
+ */
+function configureProSuitePdfCheckBox(cb: PDFCheckBox): void {
+  const yesName = PDFName.of('yes');
+  const offName = PDFName.of('Off');
+
+  for (const widget of cb.acroField.getWidgets()) {
+    const ap = widget.dict.lookup(PDFName.of('AP'));
+    if (ap instanceof PDFDict) {
+      for (const stateKey of ['N', 'D']) {
+        const sub = ap.lookup(PDFName.of(stateKey));
+        if (sub instanceof PDFDict) {
+          for (const key of sub.keys()) {
+            const decoded = key.decodeText();
+            if (decoded !== 'Off' && decoded !== 'yes') {
+              const streamRef = sub.get(key);
+              if (streamRef) {
+                sub.set(yesName, streamRef);
+                sub.delete(key);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Ensure a standard checkmark style (/MK /CA = "4") if not already set
+    let mk = widget.dict.lookup(PDFName.of('MK'));
+    if (!(mk instanceof PDFDict)) {
+      mk = widget.dict.context.obj({});
+      widget.dict.set(PDFName.of('MK'), mk);
+    }
+    if (mk instanceof PDFDict && !mk.get(PDFName.of('CA'))) {
+      mk.set(PDFName.of('CA'), PDFString.of('4'));
+    }
+
+    widget.dict.set(PDFName.of('AS'), offName);
+  }
+
+  cb.acroField.dict.set(PDFName.of('V'), offName);
+}
+
+/**
  * Apply moved/resized FieldOverlayBox geometry + renamed sequential tags (no brackets)
  * directly to PDF AcroForm fields (updating existing fields or creating new ones on flat PDFs).
  */
@@ -930,13 +975,16 @@ export async function applyPdfLayoutAndTags(
           }
           // Replace auto-size (0 Tf) or oversized fonts with an explicit readable font size so text wraps cleanly in Pro Suite
           existing.setFontSize(targetFontSize);
+        } else if (existing instanceof PDFCheckBox) {
+          configureProSuitePdfCheckBox(existing);
         }
       } else {
         // Create new fillable AcroForm field on flat/scanned PDF at the user's exact box!
         try {
           if (w.widget === 'yesnochk' || w.widget === 'yesnochk_altdisplay') {
             const cb = form.createCheckBox(cleanTag);
-            cb.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
+            cb.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH, borderWidth: 0 });
+            configureProSuitePdfCheckBox(cb);
           } else {
             const tf = form.createTextField(cleanTag);
             if (isMultilineBox) tf.enableMultiline();

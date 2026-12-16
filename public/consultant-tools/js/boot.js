@@ -15,7 +15,7 @@
     if (!cfg.demo) libs.unshift('vendor/supabase.js');
     return seq(libs.concat(['js/runtime/docs-db.js', 'js/runtime/store-memory.js', 'js/runtime/store-supabase.js', 'js/runtime/runtime.js']));
   }).then(function () { return window.CST.startRuntime(cfg); })
-    .then(function () { return load('js/app.js'); })
+    .then(function () { return load('js/app.js?v=2'); })
     .catch(function (e) {
       var d = document.createElement('div'); d.style.cssText = 'padding:24px;font:16px Arial,sans-serif;color:#b3261e'; d.textContent = 'The workspace could not start: ' + (e && e.message || e); document.body.appendChild(d);
       if (window.console) console.error(e);

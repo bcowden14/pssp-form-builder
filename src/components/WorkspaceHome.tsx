@@ -139,7 +139,7 @@ export function WorkspaceHome({
               key={tool.id}
               type="button"
               onClick={() => onOpenConsultantTool(tool.id)}
-              className="group text-left bg-white border border-[#CFCFCF] hover:border-[#ED591F] rounded-lg p-5 shadow-xs hover:shadow-sm transition flex flex-col justify-between gap-3"
+              className="group text-left bg-white border border-[#CFCFCF] border-t-[3px] border-t-[#ED591F] hover:border-[#ED591F] rounded-[6px] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-md transition flex flex-col justify-between gap-3"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">

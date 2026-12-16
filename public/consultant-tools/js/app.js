@@ -185,8 +185,8 @@
       dropdowns: function () { renderDd(); },
       cfgh: function () { renderCfgh(); },
       pdis: function () { renderPdis(); },
-      signin: function () { renderSignin(); },
-      doclib: function () { renderDoclib(); },
+      signin: function () { siReset(); renderSi(); },
+      doclib: function () { renderDocLib(); },
       addr: function () { renderAddr(); },
       letterhead: function () { renderLetterhead(); },
       imcconversion: function () { renderImc(); }

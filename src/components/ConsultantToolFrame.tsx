@@ -77,13 +77,13 @@ export function ConsultantToolFrame({
         </a>
       </div>
 
-      {/* Embedded Consultant Tool */}
-      <div className="bg-white border border-[#CFCFCF] rounded-lg overflow-hidden shadow-xs">
+      {/* Embedded Consultant Tool (blends seamlessly into #F6F6F6 workspace) */}
+      <div className="w-full">
         <iframe
           key={toolId}
           src={src}
           title={currentTool.title}
-          style={{ width: '100%', height: `${frameHeight}px`, border: 'none', display: 'block' }}
+          style={{ width: '100%', height: `${frameHeight}px`, border: 'none', display: 'block', background: '#F6F6F6' }}
         />
       </div>
     </div>

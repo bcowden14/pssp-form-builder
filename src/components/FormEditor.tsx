@@ -1002,6 +1002,46 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                       </select>
                     </div>
 
+                    {getSubtagsForWidget(selectedWidget.widget).length > 0 && (() => {
+                      const subtags = getSubtagsForWidget(selectedWidget.widget);
+                      const rawTag = selectedWidget.cftw_tag || '';
+                      const dotIdx = rawTag.indexOf('.');
+                      const baseTag = dotIdx >= 0 ? rawTag.slice(0, dotIdx) : rawTag;
+                      const currentSubtag = dotIdx >= 0 ? rawTag.slice(dotIdx + 1) : '';
+                      return (
+                        <div>
+                          <label className="block font-medium text-slate-700 mb-1">
+                            Field Subtype / Sub-Tag
+                          </label>
+                          <select
+                            value={currentSubtag}
+                            onChange={(e) => {
+                              const sub = e.target.value;
+                              const nextTag = sub ? `${baseTag || '1'}.${sub}` : baseTag;
+                              handleUpdateSelected({ cftw_tag: nextTag });
+                            }}
+                            className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm"
+                          >
+                            <option value="">-- Default / Full Field ({baseTag || 'tag'}) --</option>
+                            {subtags.map((st) => (
+                              <option key={st.subtag} value={st.subtag}>
+                                {st.label} (.{st.subtag})
+                              </option>
+                            ))}
+                          </select>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Template tag:{' '}
+                            <code className="font-mono text-indigo-700">
+                              {formatTemplateTag(
+                                currentSubtag ? `${baseTag || '1'}.${currentSubtag}` : baseTag,
+                                record.templateFileType === 'pdf'
+                              )}
+                            </code>
+                          </p>
+                        </div>
+                      );
+                    })()}
+
                     {selectedWidget.widget === 'cbostandard' && (
                       <div>
                         <label className="block font-medium text-slate-700 mb-1">

@@ -225,9 +225,18 @@ NS.startFirebaseRuntime = async function (cfg) {
   const db = getFirestore(app);
   const user = await waitForFirebaseUser(auth);
 
+  function nameFromEmail(em) {
+    const local = String(em || '').split('@')[0] || '';
+    const parts = local.split(/[._\-]+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(' ');
+    }
+    return local || 'Signed in';
+  }
+
   const me = {
     id: user.uid,
-    name: user.displayName || user.email || 'Signed in',
+    name: user.displayName || nameFromEmail(user.email),
     email: user.email || '',
     role: 'owner',
     perms: [],

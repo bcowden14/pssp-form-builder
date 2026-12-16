@@ -48,7 +48,17 @@ const firebaseConfigJs = `window.CST_CONFIG = {
 `;
 fs.writeFileSync(path.join(OUT, 'config.js'), firebaseConfigJs, 'utf8');
 
-// 8. Patch workspace index.html to use our cropped favicon.svg and load store-firebase.mjs
+// 8. Restore original project page layout (remove layout v2 / buttons v2 overrides from app.css)
+const cssPath = path.join(OUT, 'css', 'app.css');
+let appCss = fs.readFileSync(cssPath, 'utf8');
+const v2Marker = '/* ---------- layout v2: pages use the whole window ---------- */';
+const v2Idx = appCss.indexOf(v2Marker);
+if (v2Idx !== -1) {
+  appCss = appCss.slice(0, v2Idx) + '\n.nav-btn.nav-out { white-space:nowrap; }\n';
+  fs.writeFileSync(cssPath, appCss, 'utf8');
+}
+
+// 9. Patch workspace index.html to use our cropped favicon.svg, cache-bust app.css, and load store-firebase.mjs
 const indexPath = path.join(OUT, 'index.html');
 let indexHtml = fs.readFileSync(indexPath, 'utf8');
 indexHtml = indexHtml.replace(
@@ -56,8 +66,12 @@ indexHtml = indexHtml.replace(
   '<link rel="icon" type="image/svg+xml" href="./favicon.svg?v=3">'
 );
 indexHtml = indexHtml.replace(
+  '<link rel="stylesheet" href="css/app.css">',
+  '<link rel="stylesheet" href="css/app.css?v=5">'
+);
+indexHtml = indexHtml.replace(
   '<script src="js/boot.js"></script>',
-  '<script type="module" src="js/runtime/store-firebase.mjs?v=1"></script>\n<script src="js/boot.js?v=3"></script>'
+  '<script type="module" src="js/runtime/store-firebase.mjs?v=2"></script>\n<script src="js/boot.js?v=4"></script>'
 );
 fs.writeFileSync(indexPath, indexHtml, 'utf8');
 

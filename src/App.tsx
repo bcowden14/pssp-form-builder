@@ -37,7 +37,7 @@ export default function App() {
   const isEmbeddedInWorkspace = typeof window !== 'undefined' && window.self !== window.top;
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [section, setSection] = useState<ActiveSection>(isEmbeddedInWorkspace ? 'formbuilder' : 'home');
+  const [section, setSection] = useState<ActiveSection>('formbuilder');
   const [formView, setFormView] = useState<FormBuilderView>('intake');
   const [activeToolId, setActiveToolId] = useState<ConsultantToolMeta['id']>('proqa');
   const [library, setLibrary] = useState<SavedFormRecord[]>([]);
@@ -64,7 +64,6 @@ export default function App() {
     } else {
       setLibrary([]);
       setActiveForm(null);
-      setSection(isEmbeddedInWorkspace ? 'formbuilder' : 'home');
       setFormView('intake');
     }
   }, [user]);
@@ -74,7 +73,6 @@ export default function App() {
     const status = await saveFormToLibrary(record);
     setSyncStatus(status);
     await refreshLibrary();
-    setSection('formbuilder');
     setFormView('editor');
   }
 

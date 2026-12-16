@@ -72,7 +72,7 @@ bootJs = bootJs.replace(
   'return window.CST.startRuntime(cfg);',
   'return cfg.firebase ? window.CST.startFirebaseRuntime(cfg) : window.CST.startRuntime(cfg);'
 );
-bootJs = bootJs.replace("load('js/app.js')", "load('js/app.js?v=3')");
+bootJs = bootJs.replace("load('js/app.js')", "load('js/app.js?v=4')");
 fs.writeFileSync(bootPath, bootJs, 'utf8');
 
 // 10. Patch app.js to add Custom Form & Module Builder as a native Consultant Tool
@@ -89,7 +89,7 @@ appJs = appJs.replace(
   `function renderFormBuilder() {
     UI.view = 'fb'; app.classList.remove('ro');
     app.innerHTML = '<div style="width:100%;height:calc(100vh - 54px);background:#F6F6F6">' +
-      '<iframe src="./form-builder/index.html" title="Pro Suite Custom Form Builder" style="width:100%;height:100%;border:none;display:block"></iframe></div>';
+      '<iframe src="./form-builder/index.html?v=4" title="Pro Suite Custom Form Builder" style="width:100%;height:100%;border:none;display:block"></iframe></div>';
     navPush('fb', 'Custom Form & Module Builder', function () { renderFormBuilder(); });
     window.scrollTo(0, 0);
   }

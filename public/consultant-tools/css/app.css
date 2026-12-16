@@ -1251,12 +1251,11 @@ a.nav-btn.nav-out[hidden], .nav-user[hidden] { display:none; }
 @media (max-width:760px) { .nav-user { display:none; } }
 
 /* embedded inside the admin console */
-html.embed #navbar, html.embed .intake-head, html.embed .auth-badge, html.embed #cs-loader, html.embed [data-act="admin"],
-html.embed .ov-head .accent-cut, html.embed .ov-head .ov-title { display:none !important; }
+html.embed #navbar, html.embed .intake-head, html.embed .auth-badge, html.embed #cs-loader, html.embed [data-act="admin"] { display:none !important; }
 html.embed body { background:var(--panel); }
-html.embed, html.embed body { overflow-y:hidden; }
-html.embed .wrap.ov-wrap, html.embed .wrap { padding:0; max-width:none; }
-html.embed .ov-head { margin-top:0; }
+html.embed, html.embed body { overflow-y:auto; }
+html.embed .wrap.ov-wrap, html.embed .wrap { padding:16px 24px 36px; max-width:none; }
+html.embed .ov-head { margin-top:0; padding-top:8px; }
 html.embed .site-banner { display:none; }
 
 /* ---------- layout v2: pages use the whole window ---------- */
@@ -1266,7 +1265,7 @@ html.embed .site-banner { display:none; }
 .ag-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr)); gap:18px; }
 .ptiles { grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)); gap:18px; }
 .ov-head .intake-lede, .intake-lede { max-width:80ch; }
-html.embed .wrap, html.embed .wrap.ov-wrap { padding-left:0; padding-right:0; }
+html.embed .wrap, html.embed .wrap.ov-wrap { padding-left:24px; padding-right:24px; }
 
 /* ---------- tiles v2 ---------- */
 .wtiles { grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr)); gap:20px; }

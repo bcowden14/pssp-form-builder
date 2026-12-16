@@ -34,19 +34,33 @@ export function WorkspaceHome({
   );
 
   return (
-    <div className="space-y-6">
-      {/* Hero / Featured Custom Form Builder */}
-      <section className="bg-white border border-[#CFCFCF] border-l-[4px] border-l-[#ED591F] rounded-lg p-6 shadow-sm">
+    <div className="space-y-8">
+      {/* Original CentralSquare Professional Services Workspace Header */}
+      <div className="pt-2">
+        <div
+          className="w-[160px] h-[6px] bg-[#ED591F]"
+          style={{ clipPath: 'polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%)' }}
+        />
+        <h1 className="cs-font-header uppercase text-4xl sm:text-[46px] leading-none tracking-[-0.01em] text-[#151515] mt-4 mb-2">
+          Professional Services Workspace
+        </h1>
+        <p className="text-[15px] text-[#333333] max-w-[68ch]">
+          CentralSquare Public Safety Suite Pro implementation tools, custom form and module builder, and official configuration guides.
+        </p>
+      </div>
+
+      {/* Featured Custom Form Builder Card (cst-consultant .form style) */}
+      <section className="bg-white border border-[#CFCFCF] border-t-[3px] border-t-[#ED591F] rounded-[6px] p-6 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-1.5 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#ED591F]">
+            <div className="cs-font-sub inline-flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.06em] text-[#ED591F]">
               <Wrench className="w-3.5 h-3.5" />
               Featured Workspace Tool • Schema v219
             </div>
-            <h1 className="cs-font-header text-2xl sm:text-[28px] uppercase tracking-wide text-[#151515] leading-tight">
+            <h2 className="cs-font-header text-[28px] uppercase tracking-wide text-[#151515] leading-[1.05]">
               Pro Suite Custom Form &amp; Module Builder
-            </h1>
-            <p className="text-sm text-[#4A4A4A] leading-relaxed">
+            </h2>
+            <p className="text-[15px] text-[#333333] leading-relaxed">
               Convert agency PDFs, scans, Word documents, and Excel sheets into import-ready Public Safety Suite Pro custom forms and custom modules with visual field positioning, AI OCR, and a shared team library.
             </p>
           </div>
@@ -54,7 +68,7 @@ export function WorkspaceHome({
           <div className="flex flex-wrap gap-2 shrink-0">
             <button
               onClick={() => onOpenFormBuilder('intake')}
-              className="cs-font-sub inline-flex items-center gap-2 px-4 py-2.5 rounded bg-[#ED591F] hover:bg-[#D64B14] text-white text-sm font-bold transition"
+              className="cs-font-sub inline-flex items-center gap-2 px-4 py-2 rounded-[4px] bg-[#ED591F] hover:bg-[#D44E1A] text-white text-[17px] leading-tight font-bold transition"
             >
               <UploadCloud className="w-4 h-4" />
               Build from Form
@@ -62,7 +76,7 @@ export function WorkspaceHome({
             </button>
             <button
               onClick={() => onOpenFormBuilder('library')}
-              className="cs-font-sub inline-flex items-center gap-2 px-3.5 py-2.5 rounded bg-white border border-[#CFCFCF] hover:border-[#ED591F] text-[#151515] text-sm font-semibold transition"
+              className="cs-font-sub inline-flex items-center gap-2 px-3.5 py-2 rounded-[4px] bg-white border border-[#CFCFCF] hover:border-[#ED591F] text-[#151515] text-[17px] leading-tight transition"
             >
               <FolderKanban className="w-4 h-4 text-[#ED591F]" />
               Saved Library ({savedFormCount})

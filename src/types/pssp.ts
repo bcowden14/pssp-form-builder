@@ -15,6 +15,8 @@ export interface FieldOverlayBox {
   sourcePdfFieldName?: string;
   /** Annotation index when a single PDF AcroForm field appears multiple times across a PDF */
   sourcePdfWidgetIndex?: number;
+  /** Optional ProSuite sub-tag for this specific template placement (e.g., "dob", "first_last_name", "time") */
+  subtag?: string;
 }
 
 export interface CustomFormType {

@@ -681,12 +681,12 @@ export async function parsePdfTemplate(file: File): Promise<{
     if (subs.has('fulladdress') || (subs.has('street') && (subs.has('city') || subs.has('state') || subs.has('zip')))) {
       return 'zaddresswidget';
     }
-    if (subs.has('date') && subs.has('time')) return 'zdatetimeedit';
+    if (subs.has('date') || subs.has('time')) return 'zdatetimeedit';
     if (subs.has('badge') || subs.has('lastfirstname')) return 'cbopersonnel';
     return 'zlineedit';
   };
 
-  const emittedParents = new Set<string>();
+  const emittedParentSuggestions = new Map<string, ExtractedFieldSuggestion>();
   const templateSubtagBindings: Record<string, string> = {};
 
   const suggestedFields: ExtractedFieldSuggestion[] = [];
@@ -817,21 +817,25 @@ export async function parsePdfTemplate(file: File): Promise<{
       const { field, normBox, extraBoxes } = item;
       const rawName = field.getName();
 
-      // Consolidate ProSuite parent.subtag fields (e.g., subject.full_name + subject.dob + subject.street -> 1 parent widget)
+      // Consolidate ProSuite parent.subtag fields (e.g., subject.full_name + subject.dob + subject.first_last_name -> 1 parent widget with all PDF boxes attached)
       const dotIdx = rawName.indexOf('.');
       if (dotIdx > 0 && dotIdx < rawName.length - 1) {
         const parent = rawName.slice(0, dotIdx).trim();
         const sub = rawName.slice(dotIdx + 1).trim();
         const subs = parentSubtagMap.get(parent);
-        if (subs && (subs.size >= 2 || sub.toLowerCase() === 'signature')) {
+        if (subs && (subs.size >= 2 || sub.toLowerCase() === 'signature' || sub.toLowerCase() === 'time' || sub.toLowerCase() === 'date')) {
           templateSubtagBindings[rawName] = `${parent}.${sub}`;
-          if (emittedParents.has(parent)) {
-            return; // Already emitted the parent widget; PDF field stays bound via templateSubtagBindings
+          const taggedBox = { ...normBox, subtag: sub };
+          const taggedExtras = extraBoxes.map((eb) => ({ ...eb, subtag: sub }));
+          const existingParent = emittedParentSuggestions.get(parent);
+          if (existingParent) {
+            if (!existingParent.extraBoxes) existingParent.extraBoxes = [];
+            existingParent.extraBoxes.push(taggedBox, ...taggedExtras);
+            return;
           }
-          emittedParents.add(parent);
           if (curOutRow === -1) curOutRow = outRowNum++;
           const parentWidget = inferParentWidgetFromSubtags(parent, subs);
-          suggestedFields.push({
+          const parentSuggestion: ExtractedFieldSuggestion = {
             label: formatFieldLabel(parent),
             cftw_tag: parent,
             widget: parentWidget,
@@ -839,10 +843,12 @@ export async function parsePdfTemplate(file: File): Promise<{
             label_position: 'above',
             row_num: curOutRow,
             col_num: emittedInRow++,
-            box: normBox,
-            extraBoxes: extraBoxes.length > 0 ? extraBoxes : undefined,
+            box: taggedBox,
+            extraBoxes: taggedExtras.length > 0 ? taggedExtras : undefined,
             sourcePdfFieldName: rawName,
-          });
+          };
+          emittedParentSuggestions.set(parent, parentSuggestion);
+          suggestedFields.push(parentSuggestion);
           return;
         }
       }
@@ -1114,7 +1120,12 @@ export async function applyPdfLayoutAndTags(
       const w = widgetById.get(box.widgetId);
       if (!w || w.row_num < 0 || w.widget === 'header') continue;
       const rawClean = w.cftw_tag.replace(/[\[\]{}]/g, '');
-      const cleanTag = w.widget === 'signaturewidget' && !rawClean.includes('.') ? `${rawClean}.signature` : rawClean;
+      const baseTag = rawClean.includes('.') ? rawClean.slice(0, rawClean.indexOf('.')) : rawClean;
+      const cleanTag = box.subtag
+        ? `${baseTag}.${box.subtag}`
+        : w.widget === 'signaturewidget' && !rawClean.includes('.')
+          ? `${rawClean}.signature`
+          : rawClean;
       const page = pages[box.pageIndex] || pages[0];
       const crop = page.getCropBox() || page.getMediaBox();
       const rot = ((page.getRotation().angle % 360) + 360) % 360;
@@ -1153,9 +1164,7 @@ export async function applyPdfLayoutAndTags(
 
       const existing = box.sourcePdfFieldName ? fieldByName.get(box.sourcePdfFieldName) : undefined;
       if (existing) {
-        if (!templateSubtagBindings?.[box.sourcePdfFieldName!]) {
-          existing.acroField.dict.set(PDFName.of('T'), PDFString.of(cleanTag));
-        }
+        existing.acroField.dict.set(PDFName.of('T'), PDFString.of(cleanTag));
         const acroWidgets = existing.acroField.getWidgets();
         const acroWidget = acroWidgets[box.sourcePdfWidgetIndex ?? 0] || acroWidgets[0];
         if (acroWidget) {

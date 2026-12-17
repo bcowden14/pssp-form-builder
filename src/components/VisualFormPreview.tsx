@@ -333,7 +333,11 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
               const widget = widgetMap.get(box.widgetId);
               if (!widget) return null;
               const isSelected = box.widgetId === selectedWidgetId;
-              const displayTag = isPdf ? widget.cftw_tag : `{${widget.cftw_tag}}`;
+              const baseTag = widget.cftw_tag.includes('.')
+                ? widget.cftw_tag.slice(0, widget.cftw_tag.indexOf('.'))
+                : widget.cftw_tag;
+              const rawTag = box.subtag ? `${baseTag}.${box.subtag}` : widget.cftw_tag;
+              const displayTag = isPdf ? rawTag : `{${rawTag}}`;
               const isSmall = box.width < 0.04;
               const repeatCount = placementCounts.get(box.widgetId) || 1;
 

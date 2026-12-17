@@ -192,6 +192,29 @@ export const FormEditor: React.FC<FormEditorProps> = ({
     });
   }
 
+  function handleMergeSelectedInto(targetWidgetId: number) {
+    if (!selectedWidget || selectedWidget.custom_form_type_widgetsid === targetWidgetId) return;
+    const sourceId = selectedWidget.custom_form_type_widgetsid;
+    const nextWidgets = widgets.filter((w) => w.custom_form_type_widgetsid !== sourceId);
+    const nextBoxes = (record.fieldBoxes || []).map((b) =>
+      b.widgetId === sourceId ? { ...b, widgetId: targetWidgetId } : b
+    );
+    const nextMappings = (dataJson.custom_form_field_mappings || []).filter(
+      (m) => m.custom_form_type_widgetsid !== sourceId
+    );
+    onChange({
+      ...record,
+      updatedAt: new Date().toISOString(),
+      dataJson: {
+        ...dataJson,
+        custom_form_type_widgets: nextWidgets,
+        custom_form_field_mappings: nextMappings,
+      },
+      fieldBoxes: nextBoxes.length > 0 ? nextBoxes : undefined,
+    });
+    setSelectedId(targetWidgetId);
+  }
+
   function handleMergeDuplicateFields() {
     const keptByKey = new Map<string, CustomFormTypeWidget>();
     const redirectId = new Map<number, number>();
@@ -211,7 +234,12 @@ export const FormEditor: React.FC<FormEditorProps> = ({
       }
     }
 
-    if (redirectId.size === 0) return;
+    if (redirectId.size === 0) {
+      window.alert(
+        'No identical duplicate field labels were found. To link two fields with different labels (e.g., "UC Number" and "Case #"), select the duplicate field and choose an existing field under "Reuse Existing Field".'
+      );
+      return;
+    }
 
     const nextBoxes = (record.fieldBoxes || []).map((b) =>
       redirectId.has(b.widgetId) ? { ...b, widgetId: redirectId.get(b.widgetId)! } : b
@@ -1289,12 +1317,30 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                 {placements.map(({ b, idx }, n) => (
                                   <div
                                     key={idx}
-                                    className="flex items-center justify-between text-[11px] bg-slate-50 border border-slate-200 rounded px-2 py-1"
+                                    className="flex items-center justify-between gap-1.5 text-[11px] bg-slate-50 border border-slate-200 rounded px-2 py-1"
                                   >
-                                    <span className="text-slate-700">
-                                      Copy #{n + 1} — Page {b.pageIndex + 1}
+                                    <span className="text-slate-700 truncate">
+                                      #{n + 1} · P{b.pageIndex + 1}
+                                      {b.subtag ? (
+                                        <code className="ml-1 text-[#0A65E6] font-mono">.{b.subtag}</code>
+                                      ) : null}
                                     </span>
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <input
+                                        type="text"
+                                        value={b.subtag || ''}
+                                        placeholder="subtag"
+                                        title="Optional sub-tag for this box (e.g. dob, first_last_name, time)"
+                                        onChange={(e) => {
+                                          const val = e.target.value.trim();
+                                          updateBoxes(
+                                            (record.fieldBoxes || []).map((box, i) =>
+                                              i === idx ? { ...box, subtag: val || undefined } : box
+                                            )
+                                          );
+                                        }}
+                                        className="w-20 px-1 py-0.5 border border-slate-300 rounded bg-white font-mono text-[10px]"
+                                      />
                                       <label className="text-slate-500">
                                         Pg
                                         <input
@@ -1309,7 +1355,7 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                               )
                                             );
                                           }}
-                                          className="w-10 ml-1 px-1 py-0.5 border border-slate-300 rounded bg-white text-center"
+                                          className="w-9 ml-1 px-1 py-0.5 border border-slate-300 rounded bg-white text-center"
                                         />
                                       </label>
                                       {placements.length > 1 && (
@@ -1327,6 +1373,35 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                                 ))}
                               </div>
                             )}
+
+                            {/* Link / merge this field into an existing field so both boxes reuse one data field */}
+                            <div className="pt-2">
+                              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                                Reuse Existing Field Instead (Merge Into)
+                              </label>
+                              <select
+                                value=""
+                                onChange={(e) => {
+                                  const targetId = Number(e.target.value);
+                                  if (targetId) handleMergeSelectedInto(targetId);
+                                }}
+                                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs"
+                              >
+                                <option value="">-- Keep as its own field --</option>
+                                {widgets
+                                  .filter(
+                                    (w) =>
+                                      w.row_num >= 0 &&
+                                      w.widget !== 'header' &&
+                                      w.custom_form_type_widgetsid !== selectedWidget.custom_form_type_widgetsid
+                                  )
+                                  .map((w) => (
+                                    <option key={w.custom_form_type_widgetsid} value={w.custom_form_type_widgetsid}>
+                                      [{w.cftw_tag}] {w.label}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
                           </div>
                         );
                       })()}

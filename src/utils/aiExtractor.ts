@@ -1,5 +1,5 @@
 import type { ExtractedFieldSuggestion } from '../types/pssp';
-import { inferWidgetFromLabel } from './parsers';
+import { getReusableFieldKey, inferWidgetFromLabel } from './parsers';
 import { generateJsonWithFirebaseAI, isFirebaseConfigured } from './firebase';
 
 const GEMINI_KEY_STORAGE = 'pssp_builder_gemini_api_key';
@@ -81,6 +81,7 @@ IMPORTANT:
 - Include "page": 0 (0-indexed page number).
 - Use clean Title Case for every "label" (e.g. "Inspection Date", "Vehicle Identification Number (VIN)").
 - CHECKBOX GROUPS: When a printed label has multiple checkboxes underneath it (for example "VIN Location" followed by checkboxes "Dashboard", "Door / Pillar", "Frame", "Other"), emit a "header" entry for the parent label ("VIN Location", with no box_2d) immediately before the checkboxes, and give each checkbox its exact printed option label ("Dashboard", "Door / Pillar", "Frame", "Other") — NEVER numbered names like "VIN Location 0".
+- REPEATED FIELDS: If the exact same report data field appears multiple times across pages (e.g., "Case Number", "Date of Arrest", "Subject Name", "VIN" repeated in page headers), give every occurrence the EXACT same "label" and "widget" so they automatically share one data field while keeping each box_2d placement.
 - Also emit "header" entries for major section headings (e.g. "1. Inspection Information").
 
 Choose the most accurate PSSP widget type from:
@@ -184,7 +185,12 @@ Return ONLY valid JSON with this exact shape:
     rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
   }
 
-  const parsed = JSON.parse(rawText);
+  const cleanedJson = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const parsed = JSON.parse(cleanedJson || '{}');
 
   const rawItems = (parsed.fields || []).map((f: any, idx: number) => {
     const pageIndex = typeof f.page === 'number' && f.page >= 0 ? Math.floor(f.page) : 0;
@@ -213,18 +219,30 @@ Return ONLY valid JSON with this exact shape:
       origIdx: idx,
       pageIndex,
       box,
+      sortY: box ? box.y : -1,
     };
   });
 
-  // Sort by page, then visual y, then visual x
+  // Anchor unboxed headers right above the next boxed item on the same page so they never scramble out of order
+  for (let i = rawItems.length - 1; i >= 0; i--) {
+    if (rawItems[i].sortY < 0) {
+      let anchorY = 0.999;
+      for (let j = i + 1; j < rawItems.length; j++) {
+        if (rawItems[j].pageIndex === rawItems[i].pageIndex && rawItems[j].sortY >= 0) {
+          anchorY = Math.max(0, rawItems[j].sortY - 0.004);
+          break;
+        }
+      }
+      rawItems[i].sortY = anchorY;
+    }
+  }
+
+  // Sort by page, then visual y, then visual x (preserving original order for tied headers)
   rawItems.sort((a: any, b: any) => {
     if (a.pageIndex !== b.pageIndex) return a.pageIndex - b.pageIndex;
-    const ay = a.box ? a.box.y : a.origIdx * 0.04;
-    const by = b.box ? b.box.y : b.origIdx * 0.04;
-    if (Math.abs(ay - by) > 0.018) return ay - by;
-    const ax = a.box ? a.box.x : 0;
-    const bx = b.box ? b.box.x : 0;
-    return ax - bx;
+    if (Math.abs(a.sortY - b.sortY) > 0.018) return a.sortY - b.sortY;
+    if (!a.box || !b.box) return a.origIdx - b.origIdx;
+    return a.box.x - b.box.x;
   });
 
   // Group into multi-column rows matching the physical form
@@ -236,6 +254,7 @@ Return ONLY valid JSON with this exact shape:
     if (
       lastRow &&
       item.box &&
+      lastRow[0].box &&
       lastRow[0].pageIndex === item.pageIndex &&
       Math.abs(lastY - itemY) <= 0.018
     ) {
@@ -246,26 +265,47 @@ Return ONLY valid JSON with this exact shape:
   }
 
   const fields: ExtractedFieldSuggestion[] = [];
+  const reusableByKey = new Map<string, ExtractedFieldSuggestion>();
   let seq = 1;
-  rows.forEach((rowItems, rowIdx) => {
+  let hdrCount = 1;
+  let outRowIdx = 0;
+
+  rows.forEach((rowItems) => {
     rowItems.sort((a, b) => (a.box?.x ?? 0) - (b.box?.x ?? 0));
-    rowItems.forEach((item, colIdx) => {
+    let curRow = -1;
+    let colIdx = 0;
+
+    rowItems.forEach((item) => {
       const f = item.raw;
-      const widget = String(f.widget || inferWidgetFromLabel(String(f.label || '')));
-      fields.push({
-        label: String(f.label || `Field ${seq}`),
-        cftw_tag: String(seq++),
+      const label = String(f.label || `Field ${seq}`);
+      const widget = String(f.widget || inferWidgetFromLabel(label));
+
+      // Reuse existing field if the same report field appears again (e.g., Case # on pages 2-4)
+      const reuseKey = getReusableFieldKey(label, widget);
+      if (reuseKey && reusableByKey.has(reuseKey) && item.box) {
+        const existingField = reusableByKey.get(reuseKey)!;
+        if (!existingField.extraBoxes) existingField.extraBoxes = [];
+        existingField.extraBoxes.push(item.box);
+        return;
+      }
+
+      if (curRow === -1) curRow = outRowIdx++;
+      const suggestion: ExtractedFieldSuggestion = {
+        label,
+        cftw_tag: widget === 'header' ? `hdr_${hdrCount++}` : String(seq++),
         widget,
         required: Boolean(f.required),
         label_position: widget === 'yesnochk' ? 'beside' : f.label_position === 'beside' ? 'beside' : 'above',
-        row_num: rowIdx,
-        col_num: colIdx,
+        row_num: curRow,
+        col_num: colIdx++,
         box: item.box,
         dropdownOptions:
           Array.isArray(f.dropdownOptions) && f.dropdownOptions.length > 0
             ? f.dropdownOptions.map(String)
             : undefined,
-      });
+      };
+      fields.push(suggestion);
+      if (reuseKey) reusableByKey.set(reuseKey, suggestion);
     });
   });
 

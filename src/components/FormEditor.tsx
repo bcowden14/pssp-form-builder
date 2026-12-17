@@ -43,7 +43,7 @@ import {
   US_STATES,
 } from '../data/psspCatalog';
 import { createDefaultWidget } from '../utils/psspFactory';
-import { arrayBufferToBase64, buildPSSPZip } from '../utils/parsers';
+import { arrayBufferToBase64, buildPSSPZip, getReusableFieldKey } from '../utils/parsers';
 import { generateBuildSheetMarkdown } from '../utils/consultantTools';
 import { VisualFormPreview } from './VisualFormPreview';
 
@@ -129,11 +129,17 @@ export const FormEditor: React.FC<FormEditorProps> = ({
     });
   }
 
+  function nextSafeWidgetId(): number {
+    const maxId = widgets.reduce((m, w) => Math.max(m, w.custom_form_type_widgetsid || 0), 50000);
+    return maxId + 1;
+  }
+
   function handleAddFieldOnCanvas(pageIndex: number) {
     const visibleCount = widgets.filter((w) => w.row_num >= 0 && w.widget !== 'header').length;
     const nextTag = String(visibleCount + 1);
     const maxRow = widgets.reduce((m, w) => Math.max(m, w.row_num), -1);
     const newW = createDefaultWidget({
+      custom_form_type_widgetsid: nextSafeWidgetId(),
       widget: 'zlineedit',
       label: `Field ${nextTag}`,
       cftw_tag: nextTag,
@@ -160,6 +166,75 @@ export const FormEditor: React.FC<FormEditorProps> = ({
     setSelectedId(newW.custom_form_type_widgetsid);
   }
 
+  function handlePlaceCopyOfSelected(pageIndex: number) {
+    if (!selectedWidget || selectedWidget.widget === 'header') return;
+    const existingForField = (record.fieldBoxes || []).filter(
+      (b) => b.widgetId === selectedWidget.custom_form_type_widgetsid
+    );
+    const refBox = existingForField[existingForField.length - 1];
+    const newBox: FieldOverlayBox = {
+      widgetId: selectedWidget.custom_form_type_widgetsid,
+      pageIndex,
+      x: refBox ? Math.min(0.85, refBox.x + 0.02) : 0.12,
+      y: refBox ? Math.min(0.92, refBox.y + 0.04) : 0.14,
+      width: refBox ? refBox.width : 0.28,
+      height: refBox ? refBox.height : 0.032,
+    };
+    updateBoxes([...(record.fieldBoxes || []), newBox]);
+  }
+
+  function handleRemoveSingleBox(boxIndex: number) {
+    const nextBoxes = (record.fieldBoxes || []).filter((_, i) => i !== boxIndex);
+    onChange({
+      ...record,
+      fieldBoxes: nextBoxes.length > 0 ? nextBoxes : undefined,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  function handleMergeDuplicateFields() {
+    const keptByKey = new Map<string, CustomFormTypeWidget>();
+    const redirectId = new Map<number, number>();
+    const nextWidgets: CustomFormTypeWidget[] = [];
+
+    for (const w of widgets) {
+      if (w.row_num < 0 || w.widget === 'header') {
+        nextWidgets.push(w);
+        continue;
+      }
+      const key = getReusableFieldKey(w.label, w.widget);
+      if (key && keptByKey.has(key)) {
+        redirectId.set(w.custom_form_type_widgetsid, keptByKey.get(key)!.custom_form_type_widgetsid);
+      } else {
+        if (key) keptByKey.set(key, w);
+        nextWidgets.push(w);
+      }
+    }
+
+    if (redirectId.size === 0) return;
+
+    const nextBoxes = (record.fieldBoxes || []).map((b) =>
+      redirectId.has(b.widgetId) ? { ...b, widgetId: redirectId.get(b.widgetId)! } : b
+    );
+    const nextMappings = (dataJson.custom_form_field_mappings || []).filter(
+      (m) => !redirectId.has(m.custom_form_type_widgetsid)
+    );
+
+    onChange({
+      ...record,
+      updatedAt: new Date().toISOString(),
+      dataJson: {
+        ...dataJson,
+        custom_form_type_widgets: nextWidgets,
+        custom_form_field_mappings: nextMappings,
+      },
+      fieldBoxes: nextBoxes.length > 0 ? nextBoxes : undefined,
+    });
+    if (selectedId && redirectId.has(selectedId)) {
+      setSelectedId(redirectId.get(selectedId)!);
+    }
+  }
+
   function updateMappings(nextMappings: CustomFormFieldMapping[]) {
     onChange({
       ...record,
@@ -174,11 +249,13 @@ export const FormEditor: React.FC<FormEditorProps> = ({
   function handleAddWidget(widgetType = 'zlineedit', label = 'New Field', extra?: Partial<CustomFormTypeWidget>) {
     const visibleCount = widgets.filter((w) => w.row_num >= 0 && w.widget !== 'header').length;
     const nextTag = String(visibleCount + 1);
+    const maxRow = widgets.reduce((m, w) => Math.max(m, w.row_num), -1);
     const newW = createDefaultWidget({
+      custom_form_type_widgetsid: nextSafeWidgetId(),
       widget: widgetType,
       label,
-      cftw_tag: nextTag,
-      row_num: widgets.length,
+      cftw_tag: widgetType === 'header' ? `hdr_${widgets.length + 1}` : nextTag,
+      row_num: maxRow + 1,
       col_num: 0,
       ...extra,
     });
@@ -213,12 +290,16 @@ export const FormEditor: React.FC<FormEditorProps> = ({
   function handleDeleteWidget(id: number) {
     const next = widgets.filter((w) => w.custom_form_type_widgetsid !== id);
     const nextBoxes = (record.fieldBoxes || []).filter((b) => b.widgetId !== id);
+    const nextMappings = (dataJson.custom_form_field_mappings || []).filter(
+      (m) => m.custom_form_type_widgetsid !== id
+    );
     onChange({
       ...record,
       updatedAt: new Date().toISOString(),
       dataJson: {
         ...dataJson,
         custom_form_type_widgets: next,
+        custom_form_field_mappings: nextMappings,
       },
       fieldBoxes: nextBoxes.length > 0 ? nextBoxes : undefined,
     });
@@ -616,6 +697,13 @@ export const FormEditor: React.FC<FormEditorProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={handleMergeDuplicateFields}
+            title="Merge duplicate fields with the same label so they share one data field and tag across all placements"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium rounded-lg"
+          >
+            Merge Duplicates
+          </button>
           <button
             onClick={handleRenumberTags}
             title="Renumber all field tags sequentially 1, 2, 3..."
@@ -1168,6 +1256,80 @@ export const FormEditor: React.FC<FormEditorProps> = ({
                       />
                       <span className="font-medium text-slate-700">Required Field</span>
                     </label>
+
+                    {(record.templateFileType === 'pdf' || Boolean(record.previewImageBase64)) &&
+                      selectedWidget.widget !== 'header' && (() => {
+                        const placements = (record.fieldBoxes || [])
+                          .map((b, idx) => ({ b, idx }))
+                          .filter(({ b }) => b.widgetId === selectedWidget.custom_form_type_widgetsid);
+                        return (
+                          <div className="pt-3 border-t border-slate-200 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-[#333333]">
+                                Template Placements ({placements.length})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handlePlaceCopyOfSelected(
+                                    placements[placements.length - 1]?.b.pageIndex ?? 0
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-blue-50 hover:bg-blue-100 text-[#0A65E6] rounded-md border border-blue-200"
+                              >
+                                <Plus className="w-3 h-3" /> Place Another Copy
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-slate-500">
+                              All placements below reuse this same data field and tag (
+                              <code className="font-mono">{selectedWidget.cftw_tag}</code>) so users only enter it once.
+                            </p>
+                            {placements.length > 0 && (
+                              <div className="space-y-1">
+                                {placements.map(({ b, idx }, n) => (
+                                  <div
+                                    key={idx}
+                                    className="flex items-center justify-between text-[11px] bg-slate-50 border border-slate-200 rounded px-2 py-1"
+                                  >
+                                    <span className="text-slate-700">
+                                      Copy #{n + 1} — Page {b.pageIndex + 1}
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                      <label className="text-slate-500">
+                                        Pg
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          value={b.pageIndex + 1}
+                                          onChange={(e) => {
+                                            const nextPg = Math.max(0, (Number(e.target.value) || 1) - 1);
+                                            updateBoxes(
+                                              (record.fieldBoxes || []).map((box, i) =>
+                                                i === idx ? { ...box, pageIndex: nextPg } : box
+                                              )
+                                            );
+                                          }}
+                                          className="w-10 ml-1 px-1 py-0.5 border border-slate-300 rounded bg-white text-center"
+                                        />
+                                      </label>
+                                      {placements.length > 1 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveSingleBox(idx)}
+                                          title="Remove this placement only"
+                                          className="text-slate-400 hover:text-red-600 p-0.5"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                     {/* PDF Field Mappings (Dropdown -> Checkbox) */}
                     {(selectedWidget.printing_behaviors === 'pdf_field_map' ||

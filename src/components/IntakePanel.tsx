@@ -114,6 +114,14 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onFormReady }) => {
           widgetId: w.custom_form_type_widgetsid,
           ...s.box,
         });
+        if (s.extraBoxes && s.extraBoxes.length > 0) {
+          for (const extra of s.extraBoxes) {
+            fieldBoxes.push({
+              widgetId: w.custom_form_type_widgetsid,
+              ...extra,
+            });
+          }
+        }
       } else if (templateFileType === 'pdf' || previewImageBase64) {
         const col = idx % 2;
         const row = Math.floor(idx / 2);

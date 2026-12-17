@@ -27,7 +27,7 @@ interface VisualFormPreviewProps {
 type DragMode = 'move' | 'resize';
 
 interface DragState {
-  widgetId: number;
+  boxIndex: number;
   mode: DragMode;
   startClientX: number;
   startClientY: number;
@@ -51,6 +51,7 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number } | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const [activeBoxIndex, setActiveBoxIndex] = useState<number | null>(null);
 
   const isPdf = record.templateFileType === 'pdf' && Boolean(record.templateBase64);
   const isImage = Boolean(record.previewImageBase64);
@@ -58,6 +59,10 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
   const widgetMap = new Map<number, CustomFormTypeWidget>(
     record.dataJson.custom_form_type_widgets.map((w) => [w.custom_form_type_widgetsid, w])
   );
+  const placementCounts = new Map<number, number>();
+  for (const b of boxes) {
+    placementCounts.set(b.widgetId, (placementCounts.get(b.widgetId) || 0) + 1);
+  }
 
   // Render PDF page via pdfjs-dist whenever PDF, page, or zoom changes
   useEffect(() => {
@@ -105,19 +110,22 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
     };
   }, [isPdf, record.templateBase64, currentPage, zoom]);
 
-  // Arrow-key fine nudging for selected field overlay (Shift = 5x step)
+  // Arrow-key fine nudging for the active placement box (Shift = 5x step)
   useEffect(() => {
     if (!selectedWidgetId) return;
     function onKeyDown(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-      const idx = boxes.findIndex((b) => b.widgetId === selectedWidgetId);
-      if (idx === -1) return;
+      const targetIdx =
+        activeBoxIndex !== null && boxes[activeBoxIndex]?.widgetId === selectedWidgetId
+          ? activeBoxIndex
+          : boxes.findIndex((b) => b.widgetId === selectedWidgetId && b.pageIndex === currentPage);
+      if (targetIdx === -1) return;
       e.preventDefault();
       const step = e.shiftKey ? 0.01 : 0.002;
-      const updated = boxes.map((b) => {
-        if (b.widgetId !== selectedWidgetId) return b;
+      const updated = boxes.map((b, i) => {
+        if (i !== targetIdx) return b;
         if (e.key === 'ArrowLeft') return { ...b, x: Math.max(0, b.x - step) };
         if (e.key === 'ArrowRight') return { ...b, x: Math.min(1 - b.width, b.x + step) };
         if (e.key === 'ArrowUp') return { ...b, y: Math.max(0, b.y - step) };
@@ -128,9 +136,9 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedWidgetId, boxes, onUpdateBoxes]);
+  }, [selectedWidgetId, activeBoxIndex, currentPage, boxes, onUpdateBoxes]);
 
-  // Pointer drag / resize handling
+  // Pointer drag / resize handling for a single box placement
   useEffect(() => {
     if (!dragState) return;
 
@@ -139,8 +147,8 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
       const dx = (e.clientX - dragState.startClientX) / dragState.containerW;
       const dy = (e.clientY - dragState.startClientY) / dragState.containerH;
 
-      const updated = boxes.map((b) => {
-        if (b.widgetId !== dragState.widgetId) return b;
+      const updated = boxes.map((b, i) => {
+        if (i !== dragState.boxIndex) return b;
         if (dragState.mode === 'move') {
           const nx = Math.max(0, Math.min(1 - b.width, dragState.origBox.x + dx));
           const ny = Math.max(0, Math.min(1 - b.height, dragState.origBox.y + dy));
@@ -166,15 +174,16 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
     };
   }, [dragState, boxes, onUpdateBoxes]);
 
-  function startDrag(e: React.PointerEvent, box: FieldOverlayBox, mode: DragMode) {
+  function startDrag(e: React.PointerEvent, box: FieldOverlayBox, boxIndex: number, mode: DragMode) {
     e.stopPropagation();
     e.preventDefault();
     const container = overlayRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
+    setActiveBoxIndex(boxIndex);
     onSelectWidget(box.widgetId);
     setDragState({
-      widgetId: box.widgetId,
+      boxIndex,
       mode,
       startClientX: e.clientX,
       startClientY: e.clientY,
@@ -184,7 +193,9 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
     });
   }
 
-  const pageBoxes = boxes.filter((b) => b.pageIndex === currentPage);
+  const pageBoxes = boxes
+    .map((box, boxIndex) => ({ box, boxIndex }))
+    .filter(({ box }) => box.pageIndex === currentPage);
 
   // Word / Excel preview fallback when no PDF/Image canvas
   if (!isPdf && !isImage) {
@@ -318,18 +329,19 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
             )}
 
             {/* Draggable / Resizable Field Boxes */}
-            {pageBoxes.map((box) => {
+            {pageBoxes.map(({ box, boxIndex }) => {
               const widget = widgetMap.get(box.widgetId);
               if (!widget) return null;
               const isSelected = box.widgetId === selectedWidgetId;
               const displayTag = isPdf ? widget.cftw_tag : `{${widget.cftw_tag}}`;
               const isSmall = box.width < 0.04;
+              const repeatCount = placementCounts.get(box.widgetId) || 1;
 
               return (
                 <div
-                  key={box.widgetId}
-                  onPointerDown={(e) => startDrag(e, box, 'move')}
-                  title={`${widget.label} (${displayTag}). Drag to move`}
+                  key={`${box.widgetId}-${boxIndex}`}
+                  onPointerDown={(e) => startDrag(e, box, boxIndex, 'move')}
+                  title={`${widget.label} (${displayTag})${repeatCount > 1 ? ` — shared across ${repeatCount} placements` : ''}. Drag to move`}
                   style={{
                     left: `${box.x * 100}%`,
                     top: `${box.y * 100}%`,
@@ -348,12 +360,13 @@ export const VisualFormPreview: React.FC<VisualFormPreviewProps> = ({
                     } ${isSelected ? 'text-blue-900' : 'text-[#151515]'}`}
                   >
                     {displayTag}
+                    {repeatCount > 1 ? ` ×${repeatCount}` : ''}
                     {!isSmall && box.width > 0.14 ? ` · ${widget.label}` : ''}
                   </span>
 
                   {/* Bottom-Right Resize Handle */}
                   <div
-                    onPointerDown={(e) => startDrag(e, box, 'resize')}
+                    onPointerDown={(e) => startDrag(e, box, boxIndex, 'resize')}
                     title="Drag to resize"
                     className={`absolute right-0 bottom-0 w-2.5 h-2.5 cursor-nwse-resize ${
                       isSelected ? 'bg-[#0A65E6]' : 'bg-[#ED591F] hover:bg-[#0A65E6]'

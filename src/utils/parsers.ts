@@ -242,41 +242,91 @@ export async function injectDocxTags(
     for (const [labelKey, fullTag] of Object.entries(templateSubtagBindings)) {
       if (!labelKey.trim() || !fullTag.trim()) continue;
       const tagPlaceholder = `{${fullTag}}`;
-      if (xml.includes(tagPlaceholder)) {
-        injectedCount += 1;
-        continue;
-      }
       const escapedLabel = labelKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(<w:t[^>]*>[^<]*${escapedLabel}\\s*:?)(</w:t>)`, 'i');
-      if (regex.test(xml)) {
-        xml = xml.replace(regex, `$1 ${tagPlaceholder}$2`);
-        injectedCount += 1;
-      }
+      const regex = new RegExp(`(<w:t[^>]*>[^<]*${escapedLabel}\\s*:?)(</w:t>)`, 'gi');
+      let matched = false;
+      xml = xml.replace(regex, (full, pre, post) => {
+        if (pre.includes(tagPlaceholder)) return full;
+        matched = true;
+        return `${pre} ${tagPlaceholder}${post}`;
+      });
+      if (matched || xml.includes(tagPlaceholder)) injectedCount += 1;
     }
   }
 
-  // 2. Inject top-level widget tags
+  // 2. Inject top-level widget tags at every repeated occurrence of the label
   for (const w of widgets) {
     if (!w.cftw_tag || !w.label || w.widget === 'header' || w.row_num < 0) continue;
     const baseTag = w.cftw_tag.replace(/[\[\]{}]/g, '');
     const effectiveTag = w.widget === 'signaturewidget' && !baseTag.includes('.') ? `${baseTag}.signature` : baseTag;
     const tagPlaceholder = `{${effectiveTag}}`;
-    if (xml.includes(tagPlaceholder)) {
-      injectedCount += 1;
-      continue;
-    }
 
     const escapedLabel = w.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(<w:t[^>]*>[^<]*${escapedLabel}\\s*:?)(</w:t>)`, 'i');
-    if (regex.test(xml)) {
-      xml = xml.replace(regex, `$1 ${tagPlaceholder}$2`);
-      injectedCount += 1;
-    }
+    const regex = new RegExp(`(<w:t[^>]*>[^<]*${escapedLabel}\\s*:?)(</w:t>)`, 'gi');
+    let matched = false;
+    xml = xml.replace(regex, (full, pre, post) => {
+      if (pre.includes(tagPlaceholder)) return full;
+      matched = true;
+      return `${pre} ${tagPlaceholder}${post}`;
+    });
+    if (matched || xml.includes(tagPlaceholder)) injectedCount += 1;
   }
 
   zip.file('word/document.xml', xml);
   const outBuf = await zip.generateAsync({ type: 'arraybuffer' });
   return { updatedBase64: arrayBufferToBase64(outBuf), injectedCount };
+}
+
+const GENERIC_NON_REUSABLE_LABELS = new Set([
+  'other',
+  'other explain',
+  'explain',
+  'describe',
+  'yes',
+  'no',
+  'none',
+  'left',
+  'right',
+  'comments',
+  'notes',
+  'remarks',
+  'signature',
+  'date',
+  'time',
+  'name',
+  'address',
+  'city',
+  'state',
+  'zip',
+  'phone',
+  'telephone',
+  'what',
+  'when',
+  'where',
+  'how much',
+  'rank',
+  'title',
+  'initial',
+  'initials',
+]);
+
+/**
+ * Returns a canonical key if a field label is specific enough to be safely reused
+ * when it appears multiple times in the same report (e.g. Case Number, Subject Name,
+ * Date of Arrest, VIN). Returns null for generic/ambiguous labels or checkboxes.
+ */
+export function getReusableFieldKey(label: string, widget: string): string | null {
+  if (widget === 'header' || widget === 'yesnochk' || widget === 'yesnochk_altdisplay') {
+    return null;
+  }
+  const normalized = label
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (normalized.length < 3) return null;
+  if (GENERIC_NON_REUSABLE_LABELS.has(normalized)) return null;
+  return normalized;
 }
 
 const ABBREV_MAP: Record<string, string> = {
@@ -459,8 +509,7 @@ export async function parsePdfTemplate(file: File): Promise<{
   const pageRefMap = new Map<any, number>();
   pages.forEach((p, idx) => pageRefMap.set(p.ref, idx));
 
-  const positioned = fields.map((field, origIdx) => {
-    const w = field.acroField.getWidgets()[0];
+  const toNormBox = (w: any, origIdx: number, fieldName: string, widgetIndex: number) => {
     const rect = w ? w.getRectangle() : { x: 40, y: 700 - origIdx * 24, width: 120, height: 18 };
     const pRef = w?.P();
     const pageIdx = pRef && pageRefMap.has(pRef) ? pageRefMap.get(pRef)! : 0;
@@ -500,15 +549,31 @@ export async function parsePdfTemplate(file: File): Promise<{
       nh = rh / crop.height;
     }
 
-    const normBox = {
+    return {
       pageIndex: pageIdx,
       x: Math.max(0, Math.min(0.99, nx)),
       y: Math.max(0, Math.min(0.99, ny)),
       width: Math.max(0.01, Math.min(1, nw)),
       height: Math.max(0.01, Math.min(1, nh)),
-      sourcePdfFieldName: field.getName(),
+      sourcePdfFieldName: fieldName,
+      sourcePdfWidgetIndex: widgetIndex,
     };
-    return { field, origIdx, pageIdx, x: normBox.x, y: normBox.y, normBox };
+  };
+
+  const positioned = fields.map((field, origIdx) => {
+    const fieldWidgets = field.acroField.getWidgets();
+    const fieldName = field.getName();
+    const allBoxes =
+      fieldWidgets.length > 0
+        ? fieldWidgets.map((w, wi) => toNormBox(w, origIdx, fieldName, wi))
+        : [toNormBox(null, origIdx, fieldName, 0)];
+    // Use the earliest (top-most, earliest-page) annotation as primary placement
+    const sortedBoxes = [...allBoxes].sort((a, b) =>
+      a.pageIndex !== b.pageIndex ? a.pageIndex - b.pageIndex : Math.abs(a.y - b.y) > 0.018 ? a.y - b.y : a.x - b.x
+    );
+    const normBox = sortedBoxes[0];
+    const extraBoxes = sortedBoxes.slice(1);
+    return { field, origIdx, pageIdx: normBox.pageIndex, x: normBox.x, y: normBox.y, normBox, extraBoxes };
   });
 
   // Sort top-to-bottom (page asc, visual y asc), then left-to-right (visual x asc)
@@ -625,6 +690,7 @@ export async function parsePdfTemplate(file: File): Promise<{
   const templateSubtagBindings: Record<string, string> = {};
 
   const suggestedFields: ExtractedFieldSuggestion[] = [];
+  const reusableByKey = new Map<string, ExtractedFieldSuggestion>();
   let seqTag = 1;
   let hdrCount = 1;
   let outRowNum = 0;
@@ -735,6 +801,7 @@ export async function parsePdfTemplate(file: File): Promise<{
             row_num: cbRow,
             col_num: colIdx,
             box: item.normBox,
+            extraBoxes: item.extraBoxes.length > 0 ? item.extraBoxes : undefined,
             sourcePdfFieldName: rawName,
           });
         });
@@ -747,7 +814,7 @@ export async function parsePdfTemplate(file: File): Promise<{
     let emittedInRow = 0;
 
     rowItems.forEach((item, idx) => {
-      const { field, normBox } = item;
+      const { field, normBox, extraBoxes } = item;
       const rawName = field.getName();
 
       // Consolidate ProSuite parent.subtag fields (e.g., subject.full_name + subject.dob + subject.street -> 1 parent widget)
@@ -773,13 +840,12 @@ export async function parsePdfTemplate(file: File): Promise<{
             row_num: curOutRow,
             col_num: emittedInRow++,
             box: normBox,
+            extraBoxes: extraBoxes.length > 0 ? extraBoxes : undefined,
             sourcePdfFieldName: rawName,
           });
           return;
         }
       }
-
-      if (curOutRow === -1) curOutRow = outRowNum++;
 
       let label: string;
       if (field instanceof PDFCheckBox) {
@@ -802,7 +868,6 @@ export async function parsePdfTemplate(file: File): Promise<{
         }
       }
 
-      const tag = String(seqTag++);
       let widget = inferWidgetFromLabel(`${label} ${rawName}`);
       let dropdownOptions: string[] | undefined;
 
@@ -820,7 +885,19 @@ export async function parsePdfTemplate(file: File): Promise<{
         }
       }
 
-      suggestedFields.push({
+      // Reuse existing field if the exact same report field appears again (e.g. Case #, Subject Name on pages 2-4)
+      const reuseKey = getReusableFieldKey(label, widget);
+      if (reuseKey && reusableByKey.has(reuseKey)) {
+        const existingField = reusableByKey.get(reuseKey)!;
+        if (!existingField.extraBoxes) existingField.extraBoxes = [];
+        existingField.extraBoxes.push(normBox, ...extraBoxes);
+        return;
+      }
+
+      if (curOutRow === -1) curOutRow = outRowNum++;
+      const tag = String(seqTag++);
+
+      const suggestion: ExtractedFieldSuggestion = {
         label,
         cftw_tag: tag,
         widget,
@@ -829,9 +906,12 @@ export async function parsePdfTemplate(file: File): Promise<{
         row_num: curOutRow,
         col_num: emittedInRow++,
         box: normBox,
+        extraBoxes: extraBoxes.length > 0 ? extraBoxes : undefined,
         dropdownOptions,
         sourcePdfFieldName: rawName,
-      });
+      };
+      suggestedFields.push(suggestion);
+      if (reuseKey) reusableByKey.set(reuseKey, suggestion);
     });
   }
 
@@ -919,13 +999,15 @@ export async function injectXlsxTags(
   if (templateSubtagBindings) {
     for (const [labelKey, fullTag] of Object.entries(templateSubtagBindings)) {
       const placeholder = `{${fullTag}}`;
-      if (xml.includes(placeholder)) continue;
       const escaped = labelKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(<t[^>]*>[^<]*${escaped}\\s*:?)(</t>)`, 'i');
-      if (regex.test(xml)) {
-        xml = xml.replace(regex, `$1 ${placeholder}$2`);
-        injectedCount += 1;
-      }
+      const regex = new RegExp(`(<t[^>]*>[^<]*${escaped}\\s*:?)(</t>)`, 'gi');
+      let matched = false;
+      xml = xml.replace(regex, (full, pre, post) => {
+        if (pre.includes(placeholder)) return full;
+        matched = true;
+        return `${pre} ${placeholder}${post}`;
+      });
+      if (matched || xml.includes(placeholder)) injectedCount += 1;
     }
   }
 
@@ -934,13 +1016,15 @@ export async function injectXlsxTags(
     const baseTag = w.cftw_tag.replace(/[\[\]{}]/g, '');
     const effectiveTag = w.widget === 'signaturewidget' && !baseTag.includes('.') ? `${baseTag}.signature` : baseTag;
     const placeholder = `{${effectiveTag}}`;
-    if (xml.includes(placeholder)) continue;
     const escaped = w.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(<t[^>]*>[^<]*${escaped}\\s*:?)(</t>)`, 'i');
-    if (regex.test(xml)) {
-      xml = xml.replace(regex, `$1 ${placeholder}$2`);
-      injectedCount += 1;
-    }
+    const regex = new RegExp(`(<t[^>]*>[^<]*${escaped}\\s*:?)(</t>)`, 'gi');
+    let matched = false;
+    xml = xml.replace(regex, (full, pre, post) => {
+      if (pre.includes(placeholder)) return full;
+      matched = true;
+      return `${pre} ${placeholder}${post}`;
+    });
+    if (matched || xml.includes(placeholder)) injectedCount += 1;
   }
 
   zip.file('xl/sharedStrings.xml', xml);
@@ -996,6 +1080,8 @@ function configureProSuitePdfCheckBox(cb: PDFCheckBox): void {
 /**
  * Apply moved/resized FieldOverlayBox geometry + renamed sequential tags (no brackets)
  * directly to PDF AcroForm fields (updating existing fields or creating new ones on flat PDFs).
+ * Supports multiple FieldOverlayBox placements sharing the same widgetId / tag so repeated
+ * fields in a report (e.g. Case # on pages 1-4) all populate from the single ProSuite field.
  */
 export async function applyPdfLayoutAndTags(
   pdfBase64: string,
@@ -1009,6 +1095,7 @@ export async function applyPdfLayoutAndTags(
   const existingFields = form.getFields();
   const fieldByName = new Map(existingFields.map((f) => [f.getName(), f]));
   const widgetById = new Map(widgets.map((w) => [w.custom_form_type_widgetsid, w]));
+  const createdByTag = new Map<string, PDFTextField | PDFCheckBox>();
 
   // 1. Apply any explicit parent.subtag renames first
   if (templateSubtagBindings) {
@@ -1069,7 +1156,8 @@ export async function applyPdfLayoutAndTags(
         if (!templateSubtagBindings?.[box.sourcePdfFieldName!]) {
           existing.acroField.dict.set(PDFName.of('T'), PDFString.of(cleanTag));
         }
-        const acroWidget = existing.acroField.getWidgets()[0];
+        const acroWidgets = existing.acroField.getWidgets();
+        const acroWidget = acroWidgets[box.sourcePdfWidgetIndex ?? 0] || acroWidgets[0];
         if (acroWidget) {
           acroWidget.setRectangle({ x: pdfX, y: pdfY, width: pdfW, height: pdfH });
         }
@@ -1079,28 +1167,55 @@ export async function applyPdfLayoutAndTags(
           } else {
             existing.disableMultiline();
           }
-          // Replace auto-size (0 Tf) or oversized fonts with an explicit readable font size so text wraps cleanly in Pro Suite
           existing.setFontSize(targetFontSize);
         } else if (existing instanceof PDFCheckBox) {
           configureProSuitePdfCheckBox(existing);
         }
       } else {
-        // Create new fillable AcroForm field on flat/scanned PDF at the user's exact box!
+        // Create new AcroForm field — or attach an additional widget annotation to an already-created field sharing cleanTag
         try {
-          if (w.widget === 'yesnochk' || w.widget === 'yesnochk_altdisplay') {
+          const prevCreated = createdByTag.get(cleanTag);
+          if (prevCreated) {
+            if (prevCreated instanceof PDFCheckBox) {
+              prevCreated.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH, borderWidth: 0 });
+              configureProSuitePdfCheckBox(prevCreated);
+            } else {
+              prevCreated.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
+            }
+          } else if (w.widget === 'yesnochk' || w.widget === 'yesnochk_altdisplay') {
             const cb = form.createCheckBox(cleanTag);
             cb.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH, borderWidth: 0 });
             configureProSuitePdfCheckBox(cb);
+            createdByTag.set(cleanTag, cb);
           } else {
             const tf = form.createTextField(cleanTag);
             if (isMultilineBox) tf.enableMultiline();
             tf.setFontSize(targetFontSize);
             tf.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
+            createdByTag.set(cleanTag, tf);
           }
         } catch {
-          // Skip if duplicate field name already exists
+          // Fallback: if an existing field in the PDF already has cleanTag, attach an annotation to it
+          try {
+            const found = form.getFieldMaybe(cleanTag);
+            if (found instanceof PDFCheckBox) {
+              found.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH, borderWidth: 0 });
+              configureProSuitePdfCheckBox(found);
+            } else if (found instanceof PDFTextField) {
+              found.addToPage(page, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
+            }
+          } catch {
+            // Skip if incompatible field type
+          }
         }
       }
+    }
+  }
+
+  // 3. Ensure ALL PDFCheckBox fields in the document (including dropdown-mapped checkboxes) use ProSuite lowercase "yes"
+  for (const f of form.getFields()) {
+    if (f instanceof PDFCheckBox) {
+      configureProSuitePdfCheckBox(f);
     }
   }
 
@@ -1247,7 +1362,7 @@ export async function buildPSSPZip(
   if (isCustomModule && !logscreenDef) {
     const usedNames = new Set<string>();
     const listCols = widgetsWithFormTitle
-      .filter((w) => w.row_num >= 0 && LIST_SCREEN_WIDGETS.has(w.widget))
+      .filter((w) => w.row_num >= 0 && LIST_SCREEN_WIDGETS.has(w.widget) && w.cftw_tag && !/[.\s]/.test(w.cftw_tag))
       .slice(0, 6);
 
     const fieldXml = listCols
@@ -1286,6 +1401,14 @@ export async function buildPSSPZip(
             : 'docx'
     : dataJson.custom_form_type.filetype;
 
+  const widgetIdToTag = new Map(widgetsWithFormTitle.map((w) => [w.custom_form_type_widgetsid, w.cftw_tag]));
+  const cleanFieldMappings = (dataJson.custom_form_field_mappings || [])
+    .filter((m) => widgetIdToTag.has(m.custom_form_type_widgetsid))
+    .map((m) => ({
+      ...m,
+      field_tag: widgetIdToTag.get(m.custom_form_type_widgetsid) || m.field_tag,
+    }));
+
   const normalizedData: PSSPDataJson = {
     schema_version: String(dataJson.schema_version || '219'),
     custom_form_type: {
@@ -1303,7 +1426,7 @@ export async function buildPSSPZip(
       property_subtype: templateFileName ? 'attached_doc' : dataJson.custom_form_type.property_subtype,
     },
     custom_form_type_widgets: widgetsWithFormTitle,
-    custom_form_field_mappings: dataJson.custom_form_field_mappings || [],
+    custom_form_field_mappings: cleanFieldMappings,
   };
 
   // All reference PSSP exports use compact single-line JSON, STORE compression, and DOS platform flags

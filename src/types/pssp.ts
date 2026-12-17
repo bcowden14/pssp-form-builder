@@ -13,6 +13,8 @@ export interface FieldOverlayBox {
   width: number;
   height: number;
   sourcePdfFieldName?: string;
+  /** Annotation index when a single PDF AcroForm field appears multiple times across a PDF */
+  sourcePdfWidgetIndex?: number;
 }
 
 export interface CustomFormType {
@@ -116,6 +118,8 @@ export interface ExtractedFieldSuggestion {
   row_num?: number;
   col_num?: number;
   box?: Omit<FieldOverlayBox, 'widgetId'>;
+  /** Additional template placements (e.g., Case # repeated on pages 2-4) that reuse this same data field */
+  extraBoxes?: Omit<FieldOverlayBox, 'widgetId'>[];
   additional_widget_info?: string | null;
   cbo_name?: string | null;
   dropdownOptions?: string[];

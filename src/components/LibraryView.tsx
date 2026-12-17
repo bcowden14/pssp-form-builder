@@ -12,8 +12,8 @@ import {
   Upload,
 } from 'lucide-react';
 import type { SavedFormRecord } from '../types/pssp';
-import { getEffectiveFormState, PSSP_MODULES, US_STATES } from '../data/psspCatalog';
-import { buildPSSPZip } from '../utils/parsers';
+import { findModuleForRecordType, getEffectiveFormState, PSSP_MODULES, US_STATES } from '../data/psspCatalog';
+import { buildPSSPZip, parsePSSPZip } from '../utils/parsers';
 
 interface LibraryViewProps {
   forms: SavedFormRecord[];
@@ -112,15 +112,48 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     URL.revokeObjectURL(url);
   }
 
-  async function handleImportBackupFile(file: File) {
-    try {
-      const parsed = JSON.parse(await file.text());
-      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.forms) ? parsed.forms : [];
-      if (list.length > 0) {
-        await onImportLibrary(list);
+  async function handleImportFiles(fileList: FileList) {
+    const imported: SavedFormRecord[] = [];
+    for (const file of Array.from(fileList)) {
+      const lower = file.name.toLowerCase();
+      try {
+        if (lower.endsWith('.zip')) {
+          const parsed = await parsePSSPZip(file);
+          const cft = parsed.dataJson.custom_form_type;
+          const isMod =
+            cft.record_type === 'custom_modules' || cft.parenttable === 'custom_modules';
+          const modInfo = findModuleForRecordType(cft.record_type);
+          const name = cft.name || file.name.replace(/\.zip$/i, '');
+          const inferredState = getEffectiveFormState({ name });
+          imported.push({
+            id: `zip_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            name,
+            state: inferredState === 'Unassigned / General' ? undefined : inferredState,
+            kind: isMod ? 'custom_module' : 'custom_form',
+            moduleName: isMod ? 'Custom Modules' : modInfo.module,
+            formTypeLabel: isMod ? 'Custom Module' : modInfo.formTypeLabel,
+            updatedAt: new Date().toISOString(),
+            sourceType: 'zip',
+            dataJson: parsed.dataJson,
+            templateFileName: parsed.templateFileName,
+            templateFileType: parsed.templateFileType,
+            templateBase64: parsed.templateBase64,
+          });
+        } else if (lower.endsWith('.json')) {
+          const parsed = JSON.parse(await file.text());
+          const list = Array.isArray(parsed)
+            ? parsed
+            : Array.isArray(parsed?.forms)
+              ? parsed.forms
+              : [];
+          imported.push(...list);
+        }
+      } catch {
+        // Skip malformed files
       }
-    } catch {
-      // Ignore malformed JSON files
+    }
+    if (imported.length > 0) {
+      await onImportLibrary(imported);
     }
   }
 
@@ -210,11 +243,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <input
             ref={importRef}
             type="file"
-            accept=".json"
+            accept=".zip,.json"
+            multiple
             className="hidden"
             onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) handleImportBackupFile(f);
+              if (e.target.files && e.target.files.length > 0) {
+                handleImportFiles(e.target.files);
+              }
               e.target.value = '';
             }}
           />
@@ -223,7 +258,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-[#151515] border border-[#CFCFCF] text-xs font-medium rounded-lg transition"
           >
             <Upload className="w-3.5 h-3.5" />
-            Import Library
+            Upload .zip / .json
           </button>
           <button
             onClick={handleExportLibraryBackup}

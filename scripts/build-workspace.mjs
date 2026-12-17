@@ -48,15 +48,30 @@ const firebaseConfigJs = `window.CST_CONFIG = {
 `;
 fs.writeFileSync(path.join(OUT, 'config.js'), firebaseConfigJs, 'utf8');
 
-// 8. Restore original project page layout (remove layout v2 / buttons v2 overrides from app.css)
+// 8. Restore original project page layout + center and polish the homepage tiles/bands
 const cssPath = path.join(OUT, 'css', 'app.css');
 let appCss = fs.readFileSync(cssPath, 'utf8');
 const v2Marker = '/* ---------- layout v2: pages use the whole window ---------- */';
 const v2Idx = appCss.indexOf(v2Marker);
 if (v2Idx !== -1) {
-  appCss = appCss.slice(0, v2Idx) + '\n.nav-btn.nav-out { white-space:nowrap; }\n';
-  fs.writeFileSync(cssPath, appCss, 'utf8');
+  appCss = appCss.slice(0, v2Idx);
 }
+appCss += `
+/* ---------- Centered, polished homepage & nav ---------- */
+.nav-btn.nav-out { white-space:nowrap; }
+.wrap.ov-wrap { max-width:1140px; margin:0 auto; padding:0 24px; }
+.wtiles { max-width:1140px; margin:24px auto 40px; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:20px; }
+.wband { max-width:1140px; margin:0 auto 14px; padding:14px 24px; border-radius:10px; transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+.wtile { min-height:220px; padding:24px 24px 0; gap:12px; border-radius:10px; transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+.wtile .wtile-ico { box-sizing:content-box; width:28px; height:28px; padding:12px; border-radius:12px; background:var(--accent-tint); }
+.wtile .pt-name { font-size:28px; letter-spacing:.01em; overflow-wrap:anywhere; }
+.wtile .wtile-desc { flex:1 1 auto; line-height:1.5; }
+.wtile .pt-foot { display:flex; align-items:center; justify-content:space-between; margin:10px -24px 0; padding:13px 24px; border-top:1px solid var(--line); font-family:var(--font-sub); font-size:15px; color:var(--accent-ink); }
+.wtile .pt-foot::after { content:"\\2192"; font-size:20px; line-height:1; transition:transform .15s ease; }
+.wtile:hover { transform:translateY(-2px); box-shadow:0 10px 26px rgba(0,0,0,.11); }
+.wtile:hover .pt-foot::after { transform:translateX(5px); }
+`;
+fs.writeFileSync(cssPath, appCss, 'utf8');
 
 // 9. Patch workspace index.html to use our cropped favicon.svg, cache-bust app.css, and load store-firebase.mjs
 const indexPath = path.join(OUT, 'index.html');
@@ -67,7 +82,7 @@ indexHtml = indexHtml.replace(
 );
 indexHtml = indexHtml.replace(
   '<link rel="stylesheet" href="css/app.css">',
-  '<link rel="stylesheet" href="css/app.css?v=5">'
+  '<link rel="stylesheet" href="css/app.css?v=6">'
 );
 indexHtml = indexHtml.replace(
   '<script src="js/boot.js"></script>',

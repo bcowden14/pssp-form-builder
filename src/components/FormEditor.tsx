@@ -34,11 +34,13 @@ import type {
 import {
   COMMON_DATA_ITEMS,
   formatTemplateTag,
+  getEffectiveFormState,
   getSubtagsForWidget,
   PSSP_MODULES,
   PSSP_STD_LISTS,
   PSSP_WIDGETS,
   sanitizeTag,
+  US_STATES,
 } from '../data/psspCatalog';
 import { createDefaultWidget } from '../utils/psspFactory';
 import { arrayBufferToBase64, buildPSSPZip } from '../utils/parsers';
@@ -386,6 +388,25 @@ export const FormEditor: React.FC<FormEditorProps> = ({
             >
               <option value="custom_form">Custom Form</option>
               <option value="custom_module">Custom Module</option>
+            </select>
+            <select
+              value={record.state || (getEffectiveFormState(record) === 'Unassigned / General' ? '' : getEffectiveFormState(record))}
+              onChange={(e) =>
+                onChange({
+                  ...record,
+                  state: e.target.value || undefined,
+                  updatedAt: new Date().toISOString(),
+                })
+              }
+              title="State for Saved Form Library organization"
+              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50"
+            >
+              <option value="">State: Unassigned / General</option>
+              {US_STATES.map((st) => (
+                <option key={st.code} value={st.name}>
+                  {st.name} ({st.code})
+                </option>
+              ))}
             </select>
             <span className="text-xs text-slate-400 font-mono">
               schema_v{dataJson.schema_version}

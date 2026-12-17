@@ -12,7 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { SavedFormRecord } from '../types/pssp';
-import { PSSP_MODULES } from '../data/psspCatalog';
+import { getEffectiveFormState, PSSP_MODULES, US_STATES } from '../data/psspCatalog';
 import { buildPSSPZip } from '../utils/parsers';
 
 interface LibraryViewProps {
@@ -34,24 +34,54 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 }) => {
   const importRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
+  const [stateFilter, setStateFilter] = useState('ALL');
   const [moduleFilter, setModuleFilter] = useState('ALL');
   const [kindFilter, setKindFilter] = useState<'ALL' | 'custom_form' | 'custom_module'>('ALL');
 
+  const availableStates = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of forms) set.add(getEffectiveFormState(f));
+    return Array.from(set).sort((a, b) => {
+      if (a === 'Unassigned / General') return 1;
+      if (b === 'Unassigned / General') return -1;
+      return a.localeCompare(b);
+    });
+  }, [forms]);
+
   const filtered = useMemo(() => {
     return forms.filter((f) => {
+      const st = getEffectiveFormState(f);
+      if (stateFilter !== 'ALL' && st !== stateFilter) return false;
       if (moduleFilter !== 'ALL' && f.moduleName !== moduleFilter) return false;
       if (kindFilter !== 'ALL' && f.kind !== kindFilter) return false;
       if (query.trim()) {
         const q = query.toLowerCase();
         return (
           f.name.toLowerCase().includes(q) ||
+          st.toLowerCase().includes(q) ||
           f.moduleName.toLowerCase().includes(q) ||
           f.formTypeLabel.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [forms, query, moduleFilter, kindFilter]);
+  }, [forms, query, stateFilter, moduleFilter, kindFilter]);
+
+  const groupedByState = useMemo(() => {
+    const map = new Map<string, { customForms: SavedFormRecord[]; customModules: SavedFormRecord[] }>();
+    for (const f of filtered) {
+      const st = getEffectiveFormState(f);
+      if (!map.has(st)) map.set(st, { customForms: [], customModules: [] });
+      const bucket = map.get(st)!;
+      if (f.kind === 'custom_module') bucket.customModules.push(f);
+      else bucket.customForms.push(f);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      if (a === 'Unassigned / General') return 1;
+      if (b === 'Unassigned / General') return -1;
+      return a.localeCompare(b);
+    });
+  }, [filtered]);
 
   async function handleQuickExport(record: SavedFormRecord) {
     const blob = await buildPSSPZip(
@@ -94,13 +124,86 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
   }
 
+  const renderCard = (form: SavedFormRecord) => (
+    <div
+      key={form.id}
+      className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between gap-4 hover:border-[#0A65E6] hover:shadow-sm transition"
+    >
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-semibold text-[#151515] line-clamp-2">{form.name}</h3>
+          <span
+            className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${
+              form.kind === 'custom_module'
+                ? 'bg-[#ED591F]/15 text-[#151515]'
+                : 'bg-blue-50 text-[#0A65E6]'
+            }`}
+          >
+            {form.kind === 'custom_module' ? 'Module' : 'Form'}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+            {form.moduleName} → {form.formTypeLabel}
+          </span>
+          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+            {form.dataJson.custom_form_type_widgets.length} fields
+          </span>
+          {form.templateFileType === 'docx' && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#0A65E6]">
+              <FileText className="w-3 h-3" /> DOCX
+            </span>
+          )}
+          {form.templateFileType === 'pdf' && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ED591F]/15 text-[#151515]">
+              <FileSpreadsheet className="w-3 h-3" /> PDF
+            </span>
+          )}
+        </div>
+        <div className="text-xs text-slate-400">
+          Updated {new Date(form.updatedAt).toLocaleString()}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
+        <button
+          onClick={() => onOpen(form)}
+          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#151515] hover:bg-[#333333] text-white text-xs font-medium rounded-lg"
+        >
+          <FolderOpen className="w-3.5 h-3.5" /> Open
+        </button>
+        <button
+          onClick={() => handleQuickExport(form)}
+          title="Export PSSP .zip"
+          className="p-1.5 text-slate-600 hover:text-[#0A65E6] hover:bg-blue-50 rounded-lg border border-slate-200"
+        >
+          <Download className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => onDuplicate(form)}
+          title="Duplicate"
+          className="p-1.5 text-slate-600 hover:text-[#ED591F] hover:bg-indigo-50 rounded-lg border border-slate-200"
+        >
+          <Copy className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => onDelete(form.id)}
+          title="Delete"
+          className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg border border-slate-200"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-[#151515]">Saved Form Library</h2>
           <p className="text-sm text-slate-500">
-            Stored locally in your browser ($0/month). Export or import a library backup (.json) to share across computers.
+            Organized by State, then Custom Forms and Custom Modules. Synced with your team library.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -148,10 +251,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search saved forms by name or module..."
+            placeholder="Search saved forms by name, state, or module..."
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0A65E6]"
           />
         </div>
+        <select
+          value={stateFilter}
+          onChange={(e) => setStateFilter(e.target.value)}
+          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+        >
+          <option value="ALL">All States</option>
+          {(availableStates.length > 0 ? availableStates : US_STATES.map((s) => s.name)).map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </select>
         <select
           value={moduleFilter}
           onChange={(e) => setModuleFilter(e.target.value)}
@@ -194,78 +309,39 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((form) => (
-            <div
-              key={form.id}
-              className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between gap-4 hover:border-[#0A65E6] hover:shadow-sm transition"
-            >
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-semibold text-[#151515] line-clamp-2">{form.name}</h3>
-                  <span
-                    className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${
-                      form.kind === 'custom_module'
-                        ? 'bg-[#ED591F]/15 text-[#151515]'
-                        : 'bg-blue-50 text-[#0A65E6]'
-                    }`}
-                  >
-                    {form.kind === 'custom_module' ? 'Module' : 'Form'}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5 text-xs">
-                  <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                    {form.moduleName} → {form.formTypeLabel}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                    {form.dataJson.custom_form_type_widgets.length} fields
-                  </span>
-                  {form.templateFileType === 'docx' && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#0A65E6]">
-                      <FileText className="w-3 h-3" /> DOCX
-                    </span>
-                  )}
-                  {form.templateFileType === 'pdf' && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ED591F]/15 text-[#151515]">
-                      <FileSpreadsheet className="w-3 h-3" /> PDF
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs text-slate-400">
-                  Updated {new Date(form.updatedAt).toLocaleString()}
-                </div>
+        <div className="space-y-8">
+          {groupedByState.map(([stateName, { customForms, customModules }]) => (
+            <section key={stateName} className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                <h3 className="text-lg font-bold text-[#151515]">{stateName}</h3>
+                <span className="text-xs font-medium text-slate-500">
+                  {customForms.length + customModules.length}{' '}
+                  {customForms.length + customModules.length === 1 ? 'item' : 'items'}
+                </span>
               </div>
 
-              <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
-                <button
-                  onClick={() => onOpen(form)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#151515] hover:bg-[#333333] text-white text-xs font-medium rounded-lg"
-                >
-                  <FolderOpen className="w-3.5 h-3.5" /> Open
-                </button>
-                <button
-                  onClick={() => handleQuickExport(form)}
-                  title="Export PSSP .zip"
-                  className="p-1.5 text-slate-600 hover:text-[#0A65E6] hover:bg-blue-50 rounded-lg border border-slate-200"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => onDuplicate(form)}
-                  title="Duplicate"
-                  className="p-1.5 text-slate-600 hover:text-[#ED591F] hover:bg-indigo-50 rounded-lg border border-slate-200"
-                >
-                  <Copy className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => onDelete(form.id)}
-                  title="Delete"
-                  className="p-1.5 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg border border-slate-200"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+              {customForms.length > 0 && (
+                <div className="space-y-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0A65E6]">
+                    Custom Forms ({customForms.length})
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {customForms.map(renderCard)}
+                  </div>
+                </div>
+              )}
+
+              {customModules.length > 0 && (
+                <div className="space-y-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#ED591F]">
+                    Custom Modules ({customModules.length})
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {customModules.map(renderCard)}
+                  </div>
+                </div>
+              )}
+            </section>
           ))}
         </div>
       )}

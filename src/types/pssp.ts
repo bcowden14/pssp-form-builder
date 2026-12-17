@@ -88,6 +88,7 @@ export interface PSSPDataJson {
 export interface SavedFormRecord {
   id: string;
   name: string;
+  state?: string;
   kind: FormKind;
   moduleName: string;
   formTypeLabel: string;
